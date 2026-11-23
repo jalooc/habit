@@ -8,7 +8,6 @@ import dayjs from 'dayjs'
 import Lucide from '@react-native-vector-icons/lucide'
 import Box from 'src/domains/misc/components/Box'
 import Chip from 'src/domains/misc/components/Chip'
-import UndoToast from 'src/domains/habits/components/UndoToast'
 import RotationsList from 'src/domains/habits/components/RotationsList'
 import AddRotationCard from 'src/domains/habits/components/AddRotationCard'
 import RotationsLink from './RotationsLink'
@@ -103,7 +102,6 @@ const Home = () => {
           </>
         }
       />
-      <UndoToast />
     </Box>
   )
 }

@@ -20,6 +20,8 @@ import { cleanupPendingImages } from 'src/domains/habits/utils/usePendingImages'
 import { cleanupOrphanedImages } from 'src/domains/habits/utils/habitImages'
 import useRozeniteStorageDevtools from 'src/domains/devTools/utils/useRozeniteStorageDevtools'
 import { useUnistyles } from 'react-native-unistyles'
+import { SafeAreaProvider } from 'react-native-safe-area-context'
+import UndoToast from 'src/domains/habits/components/UndoToast'
 
 const App = () => {
   const { theme, rt } = useUnistyles()
@@ -55,63 +57,66 @@ const App = () => {
   }, [])
 
   return (
-    <GestureHandlerRootView>
-      <Navigation
-        ref={navigationRef}
-        theme={navigationTheme}
-        linking={{
-          config: {
-            initialRouteName: 'Home',
-          },
-          prefixes: [ExpoLinking.createURL('/')],
-          getInitialURL: async () => {
-          // Check if app was opened from a deep link
-            const initialUrl = await Linking.getInitialURL()
+    <SafeAreaProvider>
+      <GestureHandlerRootView>
+        <Navigation
+          ref={navigationRef}
+          theme={navigationTheme}
+          linking={{
+            config: {
+              initialRouteName: 'Home',
+            },
+            prefixes: [ExpoLinking.createURL('/')],
+            getInitialURL: async () => {
+              // Check if app was opened from a deep link
+              const initialUrl = await Linking.getInitialURL()
 
-            if (isNonNullish(initialUrl)) {
-              devLog('notification: getInitialURL', { initialUrl })
-              return initialUrl
-            }
+              if (isNonNullish(initialUrl)) {
+                devLog('notification: getInitialURL', { initialUrl })
+                return initialUrl
+              }
 
-            // Handle URL from expo push notifications
-            const response = Notifications.getLastNotificationResponse()
+              // Handle URL from expo push notifications
+              const response = Notifications.getLastNotificationResponse()
 
-            const notificationUrl = response?.notification.request.content.data?.url
-            const fullUrl = typeof notificationUrl === 'string' ? ExpoLinking.createURL(notificationUrl) : undefined
-
-            devLog('notification: getInitialURL', { notificationUrl, fullUrl, response })
-
-            return fullUrl
-          },
-          subscribe: listener => {
-          // Listen to incoming links from deep linking
-            const eventListenerSubscription = Linking.addEventListener('url', ({ url }) => {
-              devLog('notification: RN linking event listener', { url })
-
-              void listener(url)
-            })
-
-            // Listen to expo push notifications
-            const subscription = Notifications.addNotificationResponseReceivedListener(response => {
-              const notificationUrl = response.notification.request.content.data?.url
+              const notificationUrl = response?.notification.request.content.data?.url
               const fullUrl = typeof notificationUrl === 'string' ? ExpoLinking.createURL(notificationUrl) : undefined
 
-              devLog('notification: Expo push notification listener', { notificationUrl, fullUrl, response })
+              devLog('notification: getInitialURL', { notificationUrl, fullUrl, response })
 
-              // Let React Navigation handle the URL
-              if (isNonNullish(fullUrl)) {
-                listener(fullUrl)
+              return fullUrl
+            },
+            subscribe: listener => {
+              // Listen to incoming links from deep linking
+              const eventListenerSubscription = Linking.addEventListener('url', ({ url }) => {
+                devLog('notification: RN linking event listener', { url })
+
+                void listener(url)
+              })
+
+              // Listen to expo push notifications
+              const subscription = Notifications.addNotificationResponseReceivedListener(response => {
+                const notificationUrl = response.notification.request.content.data?.url
+                const fullUrl = typeof notificationUrl === 'string' ? ExpoLinking.createURL(notificationUrl) : undefined
+
+                devLog('notification: Expo push notification listener', { notificationUrl, fullUrl, response })
+
+                // Let React Navigation handle the URL
+                if (isNonNullish(fullUrl)) {
+                  listener(fullUrl)
+                }
+              })
+
+              return () => {
+                eventListenerSubscription.remove()
+                subscription.remove()
               }
-            })
-
-            return () => {
-              eventListenerSubscription.remove()
-              subscription.remove()
-            }
-          },
-        }}
-      />
-    </GestureHandlerRootView>
+            },
+          }}
+        />
+        <UndoToast />
+      </GestureHandlerRootView>
+    </SafeAreaProvider>
   )
 }
 

@@ -10,7 +10,6 @@ import dayBoundariesAtom from 'src/domains/misc/stores/dayBoundaries'
 import groupsAtom, { type GroupsStore } from 'src/domains/habits/stores/groups'
 import habitsAtom from 'src/domains/habits/stores/habits'
 import { GROUP_ID_PARAM } from 'src/domains/habits/utils/linking'
-import UndoToast from 'src/domains/habits/components/UndoToast'
 import { actionHabit } from 'src/domains/habits/utils/habitActions'
 import orderQueue from 'src/domains/habits/utils/orderQueue'
 import isGroupDue from 'src/domains/habits/utils/isGroupDue'
@@ -184,7 +183,6 @@ const Group = ({ route }: Props) => {
 
       {upNext && upNext.images.length > 0 && renderImageViewer(upNext.images)}
 
-      <UndoToast />
     </View>
   )
 }

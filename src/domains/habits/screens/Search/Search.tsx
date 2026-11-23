@@ -12,7 +12,6 @@ import recentlyOpenedAtom, {
   keepShownOrder,
   withHabitOpened,
 } from 'src/domains/habits/stores/recentlyOpened'
-import UndoToast from 'src/domains/habits/components/UndoToast'
 import buildHabitCards, { isUpNextAnywhere } from './habitCards'
 import searchHabits, { createHabitIndex } from './searchHabits'
 import SearchField from './SearchField'
@@ -144,7 +143,6 @@ const Search = () => {
           </Animated.ScrollView>
         </LayoutAnimationConfig>
       </KeyboardAvoidingView>
-      <UndoToast />
     </View>
   )
 }
