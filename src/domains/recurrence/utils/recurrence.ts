@@ -32,12 +32,6 @@ export const RECURRENCE_TYPE_DESCRIPTIONS: Record<RecurrenceType, string> = {
   'times-per-month': 'Set number of times each month',
 }
 
-export const distributeMonthDays = (count: number): number[] => {
-  if (count >= 28) return Array.from({ length: 28 }, (_, i) => i + 1)
-  const step = 28 / count
-  return Array.from({ length: count }, (_, i) => Math.round(i * step) + 1)
-}
-
 export type Recurrence = {
   type: RecurrenceType,
   value: number,

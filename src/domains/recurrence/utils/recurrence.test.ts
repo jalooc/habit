@@ -1,34 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
-import { distributeMonthDays, parseRRule } from './recurrence'
+import { parseRRule } from './recurrence'
 
 const rrule = (rule: string) => `DTSTART:20260304T070000Z\nRRULE:${rule}`
-
-describe('distributeMonthDays', () => {
-  it('returns days 1-28 when count >= 28', () => {
-    const result = distributeMonthDays(28)
-    expect(result).toHaveLength(28)
-    expect(result[0]).toBe(1)
-    expect(result[27]).toBe(28)
-  })
-
-  it('returns 1 day for count = 1', () => {
-    expect(distributeMonthDays(1)).toEqual([1])
-  })
-
-  it('distributes days evenly', () => {
-    const result = distributeMonthDays(4)
-    expect(result).toHaveLength(4)
-    result.forEach(day => {
-      expect(day).toBeGreaterThanOrEqual(1)
-      expect(day).toBeLessThanOrEqual(28)
-    })
-    // days should be in ascending order
-    for (let i = 1; i < result.length; i++) {
-      expect(result[i]).toBeGreaterThan(result[i - 1])
-    }
-  })
-})
 
 describe('parseRRule', () => {
   it('parses DAILY with byHour as times-per-day', () => {
