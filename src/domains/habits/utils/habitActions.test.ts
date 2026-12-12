@@ -9,6 +9,9 @@ import habitsAtom, { type HabitsStore } from 'src/domains/habits/stores/habits'
 import groupsAtom, { withHabitLinked } from 'src/domains/habits/stores/groups'
 import lastActionAtom from 'src/domains/habits/stores/lastAction'
 import { deleteImageFiles } from 'src/domains/habits/utils/habitImages'
+import ticksAtom from 'src/domains/habits/stores/ticks'
+import { groupsWithLastServedAtAtom } from 'src/domains/habits/utils/lastServedAt'
+import { getLatestTick } from 'src/domains/habits/utils/ticks'
 import { actionHabit, deleteHabit, dismissLastAction, linkHabit, undoLastAction } from './habitActions'
 
 const SHARED_HABIT = 'habit-shared'
@@ -17,22 +20,21 @@ const SLOW_ROTATION = 'group-slow'
 
 const SERVED_YESTERDAY = 1_700_000_000_000
 
+const sharedHabit = { name: 'Shared' } as const satisfies HabitsStore[string]
+const sharedHabitTicks = { [SERVED_YESTERDAY]: { type: 'completed', turns: { [FAST_ROTATION]: true }}} as const
+
 const store = getDefaultStore()
+
+const lastServedAt = (groupId: string) => store.get(groupsWithLastServedAtAtom)[groupId].lastServedAt
+const latestTick = () => getLatestTick(store.get(ticksAtom)[SHARED_HABIT])
 
 beforeEach(() => {
   store.set(lastActionAtom, undefined)
-  store.set(habitsAtom, { [SHARED_HABIT]: { name: 'Shared' }})
+  store.set(habitsAtom, { [SHARED_HABIT]: sharedHabit })
+  store.set(ticksAtom, { [SHARED_HABIT]: sharedHabitTicks })
   store.set(groupsAtom, {
-    [FAST_ROTATION]: {
-      name: 'Fast',
-      habits: { [SHARED_HABIT]: true },
-      lastServedAt: SERVED_YESTERDAY,
-    },
-    [SLOW_ROTATION]: {
-      name: 'Slow',
-      habits: { [SHARED_HABIT]: true },
-      lastServedAt: null,
-    },
+    [FAST_ROTATION]: { name: 'Fast', habits: { [SHARED_HABIT]: true }},
+    [SLOW_ROTATION]: { name: 'Slow', habits: { [SHARED_HABIT]: true }},
   })
 })
 
@@ -40,22 +42,21 @@ describe('actionHabit', () => {
   it('serves only the rotation the tick was made in', () => {
     actionHabit(SHARED_HABIT, 'completed', FAST_ROTATION)
 
-    expect(store.get(groupsAtom)[FAST_ROTATION].lastServedAt)
-      .toBe(store.get(habitsAtom)[SHARED_HABIT].lastActioned?.timestamp)
-    expect(store.get(groupsAtom)[SLOW_ROTATION].lastServedAt).toBeNull()
+    expect(lastServedAt(FAST_ROTATION)).toBe(latestTick()?.timestamp)
+    expect(lastServedAt(SLOW_ROTATION)).toBeNull()
   })
 
-  it('records the tick on the habit itself, where every rotation\'s queue reads it', () => {
-    actionHabit(SHARED_HABIT, 'completed', FAST_ROTATION)
+  it('records the tick for the habit, where every rotation\'s queue reads it', () => {
+    actionHabit(SHARED_HABIT, 'completed', SLOW_ROTATION)
 
-    expect(store.get(habitsAtom)[SHARED_HABIT].lastActioned?.type).toBe('completed')
+    expect(latestTick()).toMatchObject({ type: 'completed', turns: { [SLOW_ROTATION]: true }})
   })
 
   it('lets a skip advance the habit without serving the rotation', () => {
     actionHabit(SHARED_HABIT, 'skipped', FAST_ROTATION)
 
-    expect(store.get(habitsAtom)[SHARED_HABIT].lastActioned?.type).toBe('skipped')
-    expect(store.get(groupsAtom)[FAST_ROTATION].lastServedAt).toBe(SERVED_YESTERDAY)
+    expect(latestTick()?.type).toBe('skipped')
+    expect(lastServedAt(FAST_ROTATION)).toBe(SERVED_YESTERDAY)
   })
 
   it('leaves a rotation that no longer exists alone rather than writing it back as a partial', () => {
@@ -66,24 +67,27 @@ describe('actionHabit', () => {
 })
 
 describe('undoLastAction', () => {
-  it('restores both the habit and the rotation it served', () => {
+  it('takes the tick back, and with it the turn it served', () => {
     actionHabit(SHARED_HABIT, 'completed', FAST_ROTATION)
     undoLastAction()
 
-    expect(store.get(habitsAtom)[SHARED_HABIT].lastActioned).toBeUndefined()
-    expect(store.get(groupsAtom)[FAST_ROTATION].lastServedAt).toBe(SERVED_YESTERDAY)
+    expect(store.get(ticksAtom)[SHARED_HABIT]).toEqual(sharedHabitTicks)
+    expect(lastServedAt(FAST_ROTATION)).toBe(SERVED_YESTERDAY)
     expect(store.get(lastActionAtom)).toBeUndefined()
   })
 
-  it('restores a previous tick rather than clearing it', () => {
+  it('takes back only the latest tick', () => {
+    vi.useFakeTimers({ now: SERVED_YESTERDAY + 60_000 })
     actionHabit(SHARED_HABIT, 'completed', FAST_ROTATION)
-    const firstTick = store.get(habitsAtom)[SHARED_HABIT].lastActioned
+    const firstTick = latestTick()
 
+    vi.advanceTimersByTime(60_000)
     actionHabit(SHARED_HABIT, 'completed', SLOW_ROTATION)
+    vi.useRealTimers()
     undoLastAction()
 
-    expect(store.get(habitsAtom)[SHARED_HABIT].lastActioned).toEqual(firstTick)
-    expect(store.get(groupsAtom)[SLOW_ROTATION].lastServedAt).toBeNull()
+    expect(latestTick()).toEqual(firstTick)
+    expect(lastServedAt(SLOW_ROTATION)).toBeNull()
   })
 
   it('does not resurrect a rotation deleted while the undo was pending', () => {
@@ -108,11 +112,7 @@ describe('undoLastAction', () => {
 describe('deleteHabit', () => {
   const OTHER_HABIT = 'habit-other'
   const IMAGES = ['one.jpg', 'two.jpg']
-  const deletedHabit = {
-    name: 'Shared',
-    images: IMAGES,
-    lastActioned: { timestamp: SERVED_YESTERDAY, type: 'completed' },
-  } as const satisfies HabitsStore[string]
+  const deletedHabit = { ...sharedHabit, images: IMAGES } as const satisfies HabitsStore[string]
 
   beforeEach(() => {
     store.set(habitsAtom, {
@@ -131,18 +131,28 @@ describe('deleteHabit', () => {
     expect(store.get(groupsAtom)[SLOW_ROTATION].habits).not.toHaveProperty(SHARED_HABIT)
   })
 
+  it('leaves the turns it served served, and its ticks in place', () => {
+    deleteHabit(SHARED_HABIT)
+
+    expect(lastServedAt(FAST_ROTATION)).toBe(SERVED_YESTERDAY)
+    expect(store.get(ticksAtom)[SHARED_HABIT]).toEqual(sharedHabitTicks)
+  })
+
   it('leaves the images on disk while the undo is on offer', () => {
     deleteHabit(SHARED_HABIT)
 
     expect(deleteImageFiles).not.toHaveBeenCalled()
   })
 
-  it('undoes by restoring the habit, its queue history and every rotation', () => {
+  it('undoes by restoring the habit and every rotation', () => {
     deleteHabit(SHARED_HABIT)
     undoLastAction()
 
     expect(store.get(habitsAtom)[SHARED_HABIT]).toEqual(deletedHabit)
-    expect(store.get(groupsAtom)[FAST_ROTATION].habits[SHARED_HABIT]).toBe(true)
+    expect(store.get(groupsAtom)[FAST_ROTATION]).toEqual({
+      name: 'Fast',
+      habits: { [SHARED_HABIT]: true, [OTHER_HABIT]: true },
+    })
     expect(store.get(groupsAtom)[SLOW_ROTATION].habits[SHARED_HABIT]).toBe(true)
     expect(store.get(lastActionAtom)).toBeUndefined()
   })

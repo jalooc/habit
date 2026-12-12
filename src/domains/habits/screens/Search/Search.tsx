@@ -7,6 +7,7 @@ import { atom, useAtom, useAtomValue } from 'jotai'
 import { StyleSheet } from 'react-native-unistyles'
 import habitsAtom from 'src/domains/habits/stores/habits'
 import groupsAtom from 'src/domains/habits/stores/groups'
+import { latestTicksAtom } from 'src/domains/habits/stores/ticks'
 import recentlyOpenedAtom, {
   getRecentlyOpened,
   keepShownOrder,
@@ -30,7 +31,7 @@ const fadeOut = FadeOut.springify().stiffness(1600).damping(160)
 const cardTransition = LinearTransition.springify(350).dampingRatio(1)
 
 const habitIndexAtom = atom(get => createHabitIndex(get(habitsAtom)))
-const habitCardsAtom = atom(get => buildHabitCards(get(habitsAtom), get(groupsAtom)))
+const habitCardsAtom = atom(get => buildHabitCards(get(habitsAtom), get(groupsAtom), get(latestTicksAtom)))
 
 const Search = () => {
   const navigation = useNavigation()

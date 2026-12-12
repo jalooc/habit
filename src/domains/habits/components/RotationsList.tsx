@@ -6,8 +6,9 @@ import { useLinkProps } from '@react-navigation/native'
 import dayjs from 'dayjs'
 
 import dayBoundariesAtom from 'src/domains/misc/stores/dayBoundaries'
-import groupsAtom from 'src/domains/habits/stores/groups'
+import { groupsWithLastServedAtAtom } from 'src/domains/habits/utils/lastServedAt'
 import habitsAtom from 'src/domains/habits/stores/habits'
+import { latestTicksAtom } from 'src/domains/habits/stores/ticks'
 import orderQueue from 'src/domains/habits/utils/orderQueue'
 import OrbitMini from 'src/domains/habits/components/OrbitMini'
 import isGroupDue from 'src/domains/habits/utils/isGroupDue'
@@ -57,11 +58,12 @@ type GroupCardProps = {
 
 const GroupCard = ({ id }: GroupCardProps) => {
   const linkProps = useLinkProps({ screen: 'Group', params: { id }})
-  const { name, recurrence, lastServedAt, habits: groupHabits } = useAtomValue(groupsAtom)[id]
+  const { name, recurrence, lastServedAt, habits: groupHabits } = useAtomValue(groupsWithLastServedAtAtom)[id]
   const habitsMap = useAtomValue(habitsAtom)
+  const latestTicks = useAtomValue(latestTicksAtom)
   const dayBoundaries = useAtomValue(dayBoundariesAtom)
 
-  const queue = orderQueue(Object.keys(groupHabits), habitsMap)
+  const queue = orderQueue(Object.keys(groupHabits), habitsMap, latestTicks)
   const upNextId = queue.at(0)
   const upNextName = upNextId ? habitsMap[upNextId].name : null
   const due = isGroupDue({ recurrence, lastServedAt, now: dayjs(), dayBoundaries })

@@ -28,7 +28,7 @@ describe('a group already in the current shape', () => {
       name: 'Morning',
       habits: { 'habit-1': true },
       recurrence: { type: 'times-per-day', value: 3 },
-      lastServedAt: 1_700_000_000_000,
+      lastServedAtBeforeTickLog: 1_700_000_000_000,
     })
     expect(parseStrictly(groups)).toEqual(groups)
   })
@@ -42,13 +42,12 @@ describe('a group already in the current shape', () => {
         value: 1,
         specificDays: { mo: true, tu: false, we: true, th: false, fr: true, sa: false, su: false },
       },
-      lastServedAt: null,
     })
     expect(parseStrictly(groups)).toEqual(groups)
   })
 
   it('parses a group without recurrence unchanged', () => {
-    const groups = table({ name: 'Loose', habits: { 'habit-1': true }, lastServedAt: null })
+    const groups = table({ name: 'Loose', habits: { 'habit-1': true }})
     expect(parseStrictly(groups)).toEqual(groups)
   })
 })
@@ -70,18 +69,15 @@ describe('a group whose fields are from different versions', () => {
       name: 'Morning',
       habits: { 'habit-1': true },
       recurrence: { type: 'times-per-day', value: 3 },
-      lastServedAt: 7_000,
+      lastServedAtBeforeTickLog: 7_000,
     })
   })
 
-  it('brings a group with no service record up as never served', () => {
-    const parsed = parseStrictly(table({
-      name: 'Morning',
-      habits: {},
-      recurrence: { type: 'times-per-day', value: 3 },
-    }))
-
-    expect(parsed[GROUP_ID].lastServedAt).toBeNull()
+  it('keeps a service from before the tick log, which no tick accounts for', () => {
+    expect(parseStrictly(table({ name: 'Morning', habits: {}, lastServedAt: 7_000 }))[GROUP_ID])
+      .toEqual({ name: 'Morning', habits: {}, lastServedAtBeforeTickLog: 7_000 })
+    expect(parseStrictly(table({ name: 'Morning', habits: {}, lastServedAt: null }))[GROUP_ID])
+      .toEqual({ name: 'Morning', habits: {}})
   })
 
   it('reads a table whose groups are in different shapes', () => {
@@ -90,8 +86,8 @@ describe('a group whose fields are from different versions', () => {
       [OTHER_GROUP_ID]: { name: 'Untouched since', habits: { 'habit-1': true }},
     })
 
-    expect(parsed[GROUP_ID].lastServedAt).toBe(5_000)
-    expect(parsed[OTHER_GROUP_ID].lastServedAt).toBeNull()
+    expect(parsed[GROUP_ID].lastServedAtBeforeTickLog).toBe(5_000)
+    expect(parsed[OTHER_GROUP_ID]).not.toHaveProperty('lastServedAtBeforeTickLog')
   })
 
   it('answers the same way however many times it runs', () => {
@@ -136,10 +132,10 @@ describe('v1 recurrence strings', () => {
 })
 
 describe('a group that cannot be read', () => {
-  const readable = { name: 'Readable', habits: {}, lastServedAt: null }
+  const readable = { name: 'Readable', habits: {}}
 
   it.each([
-    ['holds a key no version had', { name: 'g', habits: {}, lastServedAt: null, stowaway: 1 }],
+    ['holds a key no version had', { name: 'g', habits: {}, stowaway: 1 }],
     ['is missing what every version required', { habits: {}}],
     ['holds a recurrence string that is no RRULE', { name: 'g', habits: {}, recurrence: 'nonsense' }],
   ])('is left out of the table when it %s', (_, unreadable) => {
@@ -170,7 +166,7 @@ describe('a payload that is not a table', () => {
 
 describe('updating a rotation', () => {
   const groups = {
-    [GROUP_ID]: { name: 'Morning', habits: { 'habit-1': true as const }, lastServedAt: null },
+    [GROUP_ID]: { name: 'Morning', habits: { 'habit-1': true as const }},
   } satisfies GroupsStore
 
   it('applies the update to that rotation', () => {

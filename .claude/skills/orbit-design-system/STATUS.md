@@ -75,13 +75,13 @@ Update this file whenever a DS feature lands or a new gap is identified.
 
 - **TabBar** — app is single-stack; the "due today" aggregation now lives on Home (Carried over /
   Up next — see Implemented). A dedicated Today *tab* is only worth it if more top-level destinations land.
-- **Insights / stats** (heatmap, streaks, per-rotation activity strips, ticksPerWeek) — blocked on data:
-  the model stores only `lastActioned` per habit, no tick history log.
+- **Insights / stats** (heatmap, streaks, per-rotation activity strips, ticksPerWeek) — the data is there now:
+  the ticks store keeps every habit's whole tick log, each tick naming the rotations it was made as part of.
 - **Settings screen** — only active hours exist today; a full settings surface awaits more settings.
 - **Paused rotations** (banner, dimmed list cards, ring-on-hold) — no pause concept in the data model.
 - **Onboarding** (3-page intro with ring/cadence/queue illustrations).
 - **Whisper / "a note for next time"** (`whisper.jsx`) — per-habit transient note that surfaces on next turn.
-- **Edit the time of a tick** (`edit-time.jsx`) — retro-dating a tick; also needs a tick log.
+- **Edit the time of a tick** (`edit-time.jsx`) — retro-dating a tick; the tick log it needed exists now.
 - **Notification action buttons** (Mark done / Snooze 1h / Skip on the notification itself).
 - **Today swipe-card variant** (`today-list.jsx`) — the right-swipe-to-log row shipped on Home (see
   Implemented); the left-swipe "postpone" was dropped (no postpone concept in the data model).

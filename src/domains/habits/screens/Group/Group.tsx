@@ -7,8 +7,9 @@ import { StyleSheet } from 'react-native-unistyles'
 import dayjs from 'dayjs'
 
 import dayBoundariesAtom from 'src/domains/misc/stores/dayBoundaries'
-import groupsAtom, { type GroupsStore } from 'src/domains/habits/stores/groups'
 import habitsAtom from 'src/domains/habits/stores/habits'
+import { latestTicksAtom } from 'src/domains/habits/stores/ticks'
+import { groupsWithLastServedAtAtom, type withLastServedAt } from 'src/domains/habits/utils/lastServedAt'
 import { GROUP_ID_PARAM } from 'src/domains/habits/utils/linking'
 import { actionHabit } from 'src/domains/habits/utils/habitActions'
 import orderQueue from 'src/domains/habits/utils/orderQueue'
@@ -39,9 +40,10 @@ const Group = ({ route }: Props) => {
   const navigation = useNavigation()
   const { width } = useWindowDimensions()
 
-  const groups: Partial<GroupsStore> = useAtomValue(groupsAtom)
+  const groups: Partial<ReturnType<typeof withLastServedAt>> = useAtomValue(groupsWithLastServedAtAtom)
   const group = groups[groupId]
   const habitsMap = useAtomValue(habitsAtom)
+  const latestTicks = useAtomValue(latestTicksAtom)
   const dayBoundaries = useAtomValue(dayBoundariesAtom)
   const { setVisibleImageIndex, renderImageViewer } = useImageViewer()
   const isNudging = nudgedHabitId !== undefined &&
@@ -59,7 +61,7 @@ const Group = ({ route }: Props) => {
 
   const { name, recurrence, lastServedAt, habits: groupHabits } = group
 
-  const orderedHabits = orderQueue(Object.keys(groupHabits), habitsMap).map(id => {
+  const orderedHabits = orderQueue(Object.keys(groupHabits), habitsMap, latestTicks).map(id => {
     const { name: habitName, description, images } = habitsMap[id]
     return { id, name: habitName, description, images: images ?? [] }
   })

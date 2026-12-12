@@ -18,14 +18,17 @@ import DevToolsLink from 'src/domains/devTools/components/DevToolsLink'
 import dayBoundariesAtom from 'src/domains/misc/stores/dayBoundaries'
 import groupsAtom from 'src/domains/habits/stores/groups'
 import habitsAtom from 'src/domains/habits/stores/habits'
+import { latestTicksAtom } from 'src/domains/habits/stores/ticks'
+import { groupsWithLastServedAtAtom } from 'src/domains/habits/utils/lastServedAt'
 import buildHomeSections from './buildHomeSections'
 
 const NOW_REFRESH_MS = 60_000
 
 const nowAtom = atom(dayjs())
 const homeSectionsAtom = atom(get => buildHomeSections({
-  groups: get(groupsAtom),
+  groups: get(groupsWithLastServedAtAtom),
   habits: get(habitsAtom),
+  latestTicks: get(latestTicksAtom),
   dayBoundaries: get(dayBoundariesAtom),
   now: get(nowAtom),
 }))

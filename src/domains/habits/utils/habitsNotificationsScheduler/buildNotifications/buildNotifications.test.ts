@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { GroupsStore } from 'src/domains/habits/stores/groups'
 import dayjs from 'dayjs'
 
+import type { TicksStore } from 'src/domains/habits/stores/ticks'
+import { getLatestTicks } from 'src/domains/habits/utils/ticks'
 import buildNotifications from './buildNotifications'
+
+type Groups = Parameters<typeof buildNotifications>[0]
+type Ticks = TicksStore
 
 const time = (hour: number, minute: number) => ({ hour, minute })
 
@@ -12,16 +16,13 @@ const timesPerDay = (value: number) => ({ type: 'times-per-day', value } as cons
 
 const everyXDays = (value: number) => ({ type: 'every-x-days', value } as const)
 
-// Group fixtures are checked against the store type so they have the exact shape
+// Group fixtures are checked against the parameter type so they have the exact shape
 // buildNotifications receives in production.
 const makeFixture = (groupCount: number, habitsPerGroup: number, dailyRate: number) => {
   const groupEntries = Array.from({ length: groupCount }, (_, g) => {
     const habitEntries = Array.from({ length: habitsPerGroup }, (_, h) => [
       `habit-${String(g)}-${String(h)}`,
-      {
-        name: `habit ${String(g)} ${String(h)}`,
-        lastActioned: { timestamp: Date.now() - (habitsPerGroup - h) * 60_000, type: 'completed' as const },
-      },
+      { name: `habit ${String(g)} ${String(h)}` },
     ] as const)
 
     return {
@@ -36,9 +37,14 @@ const makeFixture = (groupCount: number, habitsPerGroup: number, dailyRate: numb
     }
   })
 
-  const groups: GroupsStore = Object.fromEntries(groupEntries.map(e => [e.groupId, e.group]))
+  const groups: Groups = Object.fromEntries(groupEntries.map(e => [e.groupId, e.group]))
   const habits = Object.fromEntries(groupEntries.flatMap(e => e.habitEntries))
-  return { groups, habits }
+  const ticks: Ticks = Object.fromEntries(groupEntries.flatMap((_, g) =>
+    Array.from({ length: habitsPerGroup }, (__, h) => [
+      `habit-${String(g)}-${String(h)}`,
+      { [Date.now() - (habitsPerGroup - h) * 60_000]: { type: 'completed' as const, turns: {}}},
+    ] as const)))
+  return { groups, habits, ticks }
 }
 
 describe('buildNotifications', () => {
@@ -52,9 +58,9 @@ describe('buildNotifications', () => {
   })
 
   it('builds a notification with the group name, the next habit and a group deep link', () => {
-    const { groups, habits } = makeFixture(1, 2, 1)
+    const { groups, habits, ticks } = makeFixture(1, 2, 1)
 
-    const notifications = buildNotifications(groups, habits, dayBoundaries)
+    const notifications = buildNotifications(groups, habits, getLatestTicks(ticks), dayBoundaries)
 
     expect(notifications[0]).toEqual({
       title: 'group 0',
@@ -65,9 +71,9 @@ describe('buildNotifications', () => {
   })
 
   it('schedules the upcoming recurrence occurrences within the day boundaries', () => {
-    const { groups, habits } = makeFixture(1, 1, 3)
+    const { groups, habits, ticks } = makeFixture(1, 1, 3)
 
-    const dates = buildNotifications(groups, habits, dayBoundaries)
+    const dates = buildNotifications(groups, habits, getLatestTicks(ticks), dayBoundaries)
       .map(notification => dayjs(notification.date).format('YYYY-MM-DD HH:mm'))
 
     expect(dates).toHaveLength(64)
@@ -82,9 +88,10 @@ describe('buildNotifications', () => {
   })
 
   it('announces the least recently actioned habit in every notification', () => {
-    const { groups, habits } = makeFixture(1, 3, 3)
+    const { groups, habits, ticks } = makeFixture(1, 3, 3)
 
-    const bodies = buildNotifications(groups, habits, dayBoundaries).map(notification => notification.body)
+    const bodies = buildNotifications(groups, habits, getLatestTicks(ticks), dayBoundaries)
+      .map(notification => notification.body)
 
     expect(new Set(bodies)).toEqual(new Set(['habit 0 0']))
   })
@@ -97,13 +104,14 @@ describe('buildNotifications', () => {
         recurrence: timesPerDay(1),
         lastServedAt: Date.now(),
       },
-    } satisfies GroupsStore
+    } satisfies Groups
     const habits = {
-      'habit-actioned': { name: 'actioned', lastActioned: { timestamp: Date.now(), type: 'completed' as const }},
+      'habit-actioned': { name: 'actioned' },
       'habit-fresh': { name: 'fresh' },
     }
+    const ticks: Ticks = { 'habit-actioned': { [Date.now()]: { type: 'completed', turns: {}}}}
 
-    expect(buildNotifications(groups, habits, dayBoundaries)[0].body).toBe('fresh')
+    expect(buildNotifications(groups, habits, getLatestTicks(ticks), dayBoundaries)[0].body).toBe('fresh')
   })
 
   it('does not announce a turn already served ahead of its due moment', () => {
@@ -117,15 +125,11 @@ describe('buildNotifications', () => {
         recurrence: timesPerDay(3),
         lastServedAt: dayjs('2026-07-06 13:00').valueOf(),
       },
-    } satisfies GroupsStore
-    const habits = {
-      'habit-0': {
-        name: 'habit 0',
-        lastActioned: { timestamp: dayjs('2026-07-06 13:00').valueOf(), type: 'completed' as const },
-      },
-    }
+    } satisfies Groups
+    const habits = { 'habit-0': { name: 'habit 0' }}
+    const ticks: Ticks = { 'habit-0': { [dayjs('2026-07-06 13:00').valueOf()]: { type: 'completed', turns: {}}}}
 
-    const [first] = buildNotifications(groups, habits, dayBoundaries)
+    const [first] = buildNotifications(groups, habits, getLatestTicks(ticks), dayBoundaries)
 
     expect(dayjs(first.date).format('YYYY-MM-DD HH:mm')).toBe('2026-07-06 18:00')
   })
@@ -142,15 +146,11 @@ describe('buildNotifications', () => {
         // a skip serves nothing, so the rotation's own record stays empty
         lastServedAt: null,
       },
-    } satisfies GroupsStore
-    const habits = {
-      'habit-0': {
-        name: 'habit 0',
-        lastActioned: { timestamp: dayjs('2026-07-06 14:00:30').valueOf(), type: 'skipped' as const },
-      },
-    }
+    } satisfies Groups
+    const habits = { 'habit-0': { name: 'habit 0' }}
+    const ticks: Ticks = { 'habit-0': { [dayjs('2026-07-06 14:00:30').valueOf()]: { type: 'skipped', turns: {}}}}
 
-    const [first] = buildNotifications(groups, habits, dayBoundaries)
+    const [first] = buildNotifications(groups, habits, getLatestTicks(ticks), dayBoundaries)
 
     expect(dayjs(first.date).format('YYYY-MM-DD HH:mm')).toBe('2026-07-06 18:00')
   })
@@ -158,25 +158,25 @@ describe('buildNotifications', () => {
   it('skips groups without a recurrence', () => {
     const groups = {
       'group-0': { name: 'group 0', habits: { 'habit-0': true as const }, lastServedAt: null },
-    } satisfies GroupsStore
+    } satisfies Groups
 
-    expect(buildNotifications(groups, { 'habit-0': { name: 'habit 0' }}, dayBoundaries)).toEqual([])
+    expect(buildNotifications(groups, { 'habit-0': { name: 'habit 0' }}, {}, dayBoundaries)).toEqual([])
   })
 
   it('produces nothing for a group with no habits', () => {
     const groups = {
       'group-empty': { name: 'empty', habits: {}, recurrence: timesPerDay(1), lastServedAt: null },
-    } satisfies GroupsStore
+    } satisfies Groups
 
-    expect(buildNotifications(groups, {}, dayBoundaries)).toEqual([])
+    expect(buildNotifications(groups, {}, {}, dayBoundaries)).toEqual([])
   })
 
   it('produces nothing for a group none of whose habits loaded', () => {
     const groups = {
       'group-0': { name: 'group 0', habits: { 'habit-unloaded': true }, recurrence: timesPerDay(1), lastServedAt: null },
-    } satisfies GroupsStore
+    } satisfies Groups
 
-    expect(buildNotifications(groups, {}, dayBoundaries)).toEqual([])
+    expect(buildNotifications(groups, {}, {}, dayBoundaries)).toEqual([])
   })
 
   it('names the loaded habit of a group that also names one that did not load', () => {
@@ -187,9 +187,9 @@ describe('buildNotifications', () => {
         recurrence: timesPerDay(1),
         lastServedAt: null,
       },
-    } satisfies GroupsStore
+    } satisfies Groups
 
-    expect(buildNotifications(groups, { 'habit-0': { name: 'habit 0' }}, dayBoundaries).at(0)?.body).toBe('habit 0')
+    expect(buildNotifications(groups, { 'habit-0': { name: 'habit 0' }}, {}, dayBoundaries).at(0)?.body).toBe('habit 0')
   })
 
   it('interleaves groups by occurrence time', () => {
@@ -206,18 +206,18 @@ describe('buildNotifications', () => {
         recurrence: timesPerDay(2),
         lastServedAt: null,
       },
-    } satisfies GroupsStore
+    } satisfies Groups
     const habits = { 'habit-once': { name: 'once' }, 'habit-twice': { name: 'twice' }}
 
-    const titles = buildNotifications(groups, habits, dayBoundaries).map(notification => notification.title)
+    const titles = buildNotifications(groups, habits, {}, dayBoundaries).map(notification => notification.title)
 
     expect(titles.slice(0, 3)).toEqual(['twice daily', 'once daily', 'twice daily'])
   })
 
   it('caps at 64 notifications, soonest first', () => {
-    const { groups, habits } = makeFixture(2, 1, 3)
+    const { groups, habits, ticks } = makeFixture(2, 1, 3)
 
-    const notifications = buildNotifications(groups, habits, dayBoundaries)
+    const notifications = buildNotifications(groups, habits, getLatestTicks(ticks), dayBoundaries)
     const dates = notifications.map(notification => notification.date.getTime())
 
     expect(dates).toHaveLength(64)
@@ -234,10 +234,10 @@ describe('buildNotifications', () => {
         recurrence: everyXDays(2),
         lastServedAt: null,
       },
-    } satisfies GroupsStore
+    } satisfies Groups
     const habits = { 'habit-0': { name: 'habit 0' }}
 
-    const dates = buildNotifications(groups, habits, dayBoundaries)
+    const dates = buildNotifications(groups, habits, {}, dayBoundaries)
       .slice(0, 3)
       .map(notification => dayjs(notification.date).format('YYYY-MM-DD HH:mm'))
 

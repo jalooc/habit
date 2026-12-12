@@ -1,8 +1,11 @@
 import { z } from 'zod'
 import atomWithMMKV, { getUnreadableCopiesOf } from 'src/domains/misc/utils/atomWithMMKV'
+import { HABITS_KEY } from 'src/domains/habits/stores/storageKeys'
 
 export const habitIdSchema = z.uuid()
 
+// Only for data from before v3: v1 and v2 are kept to read the fields they left on disk
+// (`ticksBeforeTickLogSchema`); v3 reuses v2's other fields.
 const habitsSchemaV1 = z.record(habitIdSchema, z.object({
   name: z.string(),
   lastCompleted: z.iso.datetime().optional(),
@@ -18,16 +21,23 @@ const habitsSchemaV2 = z.record(habitIdSchema, z.object({
   }).strict().optional(),
 }).strict())
 
-const habitsSchema = habitsSchemaV2 // eslint-disable-line @typescript-eslint/no-unused-vars
+const habitsSchemaV3 = z.record(habitIdSchema, habitsSchemaV2.valueType.omit({ lastActioned: true }))
+
+const habitsSchema = habitsSchemaV3 // eslint-disable-line @typescript-eslint/no-unused-vars
 
 type StoreType = z.infer<typeof habitsSchema>
 
-// The store that preceded this one wrote one field at a time and never removed one, so a v1 habit
-// changed since holds its `lastCompleted` next to v2 fields. A habit is therefore read as v2 plus
-// what v1 may have left behind, not as one version or the other.
-const persistedHabitSchema = habitsSchemaV2.valueType.extend({
+// Only for data from before the tick log: a habit's ticks as v2 and v1 stored them, possibly both,
+// since the previous store never removed a field. They stay on disk until the habit's next write;
+// `tickLogMigration` has copied them to the ticks store by then.
+const ticksBeforeTickLogSchema = z.object({
+  lastActioned: habitsSchemaV2.valueType.shape.lastActioned,
   lastCompleted: habitsSchemaV1.valueType.shape.lastCompleted,
 })
+
+// Only for data from before the tick log: accepts the old fields so `parseHabit` can strip them; a
+// first version would read `habitsSchemaV3` alone.
+const persistedHabitSchema = habitsSchemaV3.valueType.extend(ticksBeforeTickLogSchema.shape)
 
 const tableSchema = z.record(z.string(), z.unknown())
 
@@ -47,17 +57,26 @@ export const parsePersistedHabits = (
   }))
 
 const parseHabit = (value: unknown): StoreType[string] => {
-  const { lastCompleted, ...habit } = persistedHabitSchema.parse(value)
-  // v2 never writes `lastCompleted`, so a `lastActioned` next to one is the newer record
-  if (habit.lastActioned || !lastCompleted) return habit
+  const { lastActioned: _lastActioned, lastCompleted: _lastCompleted, ...habit } = persistedHabitSchema.parse(value)
 
-  return { ...habit, lastActioned: { timestamp: new Date(lastCompleted).getTime(), type: 'completed' }}
+  return habit
 }
 
-const STORAGE_KEY = 'habits'
+// Only for data from before the tick log, for `tickLogMigration` and older backups. Undefined when the
+// habit can't be read; the habits store sets it aside, ticks included.
+export const getTicksBeforeTickLog = (value: unknown) => {
+  const parsed = ticksBeforeTickLogSchema.safeParse(value)
+  if (!parsed.success) return undefined
+
+  const { lastCompleted, lastActioned } = parsed.data
+  return [
+    ...(lastCompleted ? [{ timestamp: new Date(lastCompleted).getTime(), type: 'completed' as const }] : []),
+    ...(lastActioned ? [lastActioned] : []),
+  ]
+}
 
 const habitsAtom = atomWithMMKV({
-  key: STORAGE_KEY,
+  key: HABITS_KEY,
   initialValue: {},
   parse: parsePersistedHabits,
 })
@@ -66,7 +85,7 @@ export default habitsAtom
 
 export type HabitsStore = StoreType
 
-export const getUnreadableHabitsCopies = () => getUnreadableCopiesOf(STORAGE_KEY)
+export const getUnreadableHabitsCopies = () => getUnreadableCopiesOf(HABITS_KEY)
 
 // A habit that is no longer there is left alone: writing into it would store a nameless partial,
 // which can't be read on the next launch.

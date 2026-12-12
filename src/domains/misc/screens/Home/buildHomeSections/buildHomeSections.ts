@@ -6,6 +6,7 @@ import getOccurrence from 'src/domains/recurrence/utils/getOccurrence'
 import isWithinTodayWindow from './isWithinTodayWindow'
 import { Dayjs } from 'dayjs'
 import type { HabitsStore } from 'src/domains/habits/stores/habits'
+import type { getLatestTicks } from 'src/domains/habits/utils/ticks'
 import { Recurrence } from 'src/domains/recurrence/utils/recurrence'
 
 const NOW_WINDOW_MS = 15 * 60 * 1000
@@ -41,10 +42,11 @@ type UpcomingRow = RowBase & { kind: 'upcoming', dueAtMs: number }
 const buildHomeSections = (params: {
   groups: Record<string, GroupInput | undefined>,
   habits: HabitsStore,
+  latestTicks: ReturnType<typeof getLatestTicks>,
   dayBoundaries: { start: { hour: number, minute: number }, end: { hour: number, minute: number }},
   now: Dayjs,
 }): HomeSections => {
-  const { groups, habits, dayBoundaries, now } = params
+  const { groups, habits, latestTicks, dayBoundaries, now } = params
 
   const carried: CarriedRow[] = []
   const nowRows: NowRow[] = []
@@ -54,7 +56,7 @@ const buildHomeSections = (params: {
   for (const [groupId, group] of Object.entries(groups)) {
     if (!group) continue
 
-    const queue = orderQueue(Object.keys(group.habits), habits)
+    const queue = orderQueue(Object.keys(group.habits), habits, latestTicks)
     const { recurrence, lastServedAt } = group
 
     if (queue.length === 0 || !recurrence) {
@@ -75,7 +77,7 @@ const buildHomeSections = (params: {
 
     if (behind && previousOccurrence) {
       const elapsed = now.diff(previousOccurrence, 'milliseconds')
-      const isNew = queue.every(id => habits[id].lastActioned === undefined)
+      const isNew = queue.every(id => latestTicks[id] === undefined)
       // A never-actioned rotation is new, not "carried" — it has no history to fall behind on,
       // so surface it at the top of Up next. Once anything in it has been actioned (a skip counts
       // as history, even though it doesn't satisfy the turn) it can fall behind like any other.

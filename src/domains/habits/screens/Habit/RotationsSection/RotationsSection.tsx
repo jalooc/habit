@@ -14,6 +14,7 @@ import { useAtomValue, useSetAtom } from 'jotai'
 import Lucide from '@react-native-vector-icons/lucide'
 import groupsAtom, { withHabitLinked, withHabitUnlinked } from 'src/domains/habits/stores/groups'
 import habitsAtom from 'src/domains/habits/stores/habits'
+import { latestTicksAtom } from 'src/domains/habits/stores/ticks'
 import { GROUP_ID_PARAM } from 'src/domains/habits/utils/linking'
 import orderQueue from 'src/domains/habits/utils/orderQueue'
 import formatCadence from 'src/domains/habits/utils/formatCadence'
@@ -35,13 +36,14 @@ const RotationsSection = ({ habitId, initiallyExpanded, rowPressReplacesScreenBe
   const [manage, setManage] = useState(false)
   const groupsMap = useAtomValue(groupsAtom)
   const habitsMap = useAtomValue(habitsAtom)
+  const latestTicks = useAtomValue(latestTicksAtom)
   const setGroups = useSetAtom(groupsAtom)
 
   const memberGroups = Object.keys(groupsMap)
     .filter(id => habitId in groupsMap[id].habits)
     .map(id => {
       const group = groupsMap[id]
-      const queue = orderQueue(Object.keys(group.habits), habitsMap)
+      const queue = orderQueue(Object.keys(group.habits), habitsMap, latestTicks)
       return {
         id,
         name: group.name,
@@ -59,7 +61,7 @@ const RotationsSection = ({ habitId, initiallyExpanded, rowPressReplacesScreenBe
         id,
         name: group.name,
         cadenceLabel: group.recurrence ? formatCadence(group.recurrence) : null,
-        count: orderQueue(Object.keys(group.habits), habitsMap).length,
+        count: orderQueue(Object.keys(group.habits), habitsMap, latestTicks).length,
       }
     })
 

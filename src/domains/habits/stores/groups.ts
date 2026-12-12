@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import { parseRRule } from 'src/domains/recurrence/utils/recurrence'
 import atomWithMMKV from 'src/domains/misc/utils/atomWithMMKV'
+import { GROUPS_KEY } from 'src/domains/habits/stores/storageKeys'
+import migrateToTickLog from 'src/domains/habits/stores/tickLogMigration'
 
 const groupIdSchema = z.uuid()
 
@@ -23,17 +25,20 @@ const groupObjectSchema = z.object({
   name: z.string(),
   habits: z.record(z.string(), z.literal(true)),
   recurrence: recurrenceSchema.optional(),
-  lastServedAt: z.number().nullable(),
+  // Only for data from before the tick log: a last service `tickLogMigration` couldn't match to any
+  // tick. Nothing writes it again.
+  lastServedAtBeforeTickLog: z.number().optional(),
 }).strict()
 
 // Only for data from before the current shape; a first version would read `groupObjectSchema` alone.
-// Older groups hold an RRULE string `recurrence` and no `lastServedAt`, and a backup can mix groups of
-// different ages, so each field is normalised on its own instead of picking a version. The first
-// change writes the whole table back in the current shape.
+// Older groups hold an RRULE string `recurrence` and a `lastServedAt` or no service record, and a
+// backup can mix groups of different ages, so each field is normalised on its own instead of picking
+// a version. The first change writes the whole table back in the current shape.
 const persistedGroupSchema = z.object({
   name: z.string(),
   habits: z.record(z.string(), z.literal(true)),
   recurrence: z.union([recurrenceSchema, z.string()]).optional(),
+  lastServedAtBeforeTickLog: z.number().optional(),
   lastServedAt: z.number().nullable().optional(),
 }).strict()
 
@@ -59,24 +64,24 @@ export const parsePersistedGroups = (
   }))
 
 const parseGroup = (value: unknown): z.infer<typeof groupObjectSchema> => {
-  const { recurrence, lastServedAt, ...group } = persistedGroupSchema.parse(value)
+  const { recurrence, lastServedAt, lastServedAtBeforeTickLog, ...group } = persistedGroupSchema.parse(value)
+  // Only for data from before the tick log: a `lastServedAt` still here is one `tickLogMigration`
+  // couldn't match to any tick.
+  const servedBeforeTickLogAt = lastServedAtBeforeTickLog ?? lastServedAt ?? undefined
 
   return {
     ...group,
     // only for data from before the custom recurrence engine, which stored an RRULE string
     recurrence: typeof recurrence === 'string' ? parseRRule(recurrence) : recurrence,
-    lastServedAt: lastServedAt ?? NEVER_SERVED,
+    ...(servedBeforeTickLogAt !== undefined && { lastServedAtBeforeTickLog: servedBeforeTickLogAt }),
   }
 }
 
-// A rotation that predates the service record comes back as never served, so it falls due once and
-// settles the moment it is. Seeding it from the most recent completion among its habits instead
-// would hand it credit for a tick made in another rotation — precisely the cross-rotation credit
-// this record exists to get rid of.
-const NEVER_SERVED = null
+// Only for data from before the tick log: must run before this atom reads storage.
+migrateToTickLog()
 
 const groupsAtom = atomWithMMKV({
-  key: 'groups',
+  key: GROUPS_KEY,
   initialValue: {},
   parse: parsePersistedGroups,
 })

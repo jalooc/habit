@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import dayjs from 'dayjs'
 import type { HabitsStore } from 'src/domains/habits/stores/habits'
+import { getLatestTicks } from 'src/domains/habits/utils/ticks'
 import buildHomeSections from './buildHomeSections'
 
 const MONDAY_DATE = '2026-07-06'
@@ -28,21 +29,23 @@ type GroupFixture =
 const makeGroups = (entries: [string, GroupFixture][]): GroupsInput =>
   Object.fromEntries(entries.map(([id, group]) => [id, { name: `Group ${id}`, lastServedAt: null, ...group }]))
 
-const makeHabits = (entries: [string, { timestamp?: number, type?: 'completed' | 'skipped' }][]): HabitsStore =>
-  Object.fromEntries(entries.map(([id, opts]) => [id, {
-    name: `Habit ${id}`,
-    ...(opts.timestamp !== undefined && {
-      lastActioned: { timestamp: opts.timestamp, type: opts.type ?? 'completed' },
-    }),
-  }]))
+const makeStores = (
+  entries: [string, { timestamp?: number, type?: 'completed' | 'skipped' }][],
+): { habits: HabitsStore, latestTicks: ReturnType<typeof getLatestTicks> } => ({
+  habits: Object.fromEntries(entries.map(([id]) => [id, { name: `Habit ${id}` }])),
+  latestTicks: getLatestTicks(Object.fromEntries(entries.flatMap(([id, opts]) => opts.timestamp === undefined ? [] : [[
+    id,
+    { [opts.timestamp]: { type: opts.type ?? 'completed', turns: {}}},
+  ]]))),
+})
 
-const build = (groups: GroupsInput, habits: HabitsStore, now: string) =>
-  buildHomeSections({ groups, habits, dayBoundaries, now: dayjs(now) })
+const build = (groups: GroupsInput, stores: ReturnType<typeof makeStores>, now: string) =>
+  buildHomeSections({ groups, ...stores, dayBoundaries, now: dayjs(now) })
 
 describe('buildHomeSections', () => {
   it('places a group with no habits into other', () => {
     const groups = makeGroups([['g1', { habits: {}, recurrence: timesPerDay(1) }]])
-    const result = build(groups, makeHabits([]), `${MONDAY_DATE} 17:00`)
+    const result = build(groups, makeStores([]), `${MONDAY_DATE} 17:00`)
     expect(result.otherGroupIds).toContain('g1')
     expect(result.carried).toHaveLength(0)
     expect(result.upNext).toHaveLength(0)
@@ -50,27 +53,27 @@ describe('buildHomeSections', () => {
 
   it('places a group none of whose habits loaded into other', () => {
     const groups = makeGroups([['g1', { habits: { unloaded: true }, recurrence: timesPerDay(1) }]])
-    const result = build(groups, makeHabits([]), `${MONDAY_DATE} 17:00`)
+    const result = build(groups, makeStores([]), `${MONDAY_DATE} 17:00`)
     expect(result.otherGroupIds).toContain('g1')
     expect(result.upNext).toHaveLength(0)
   })
 
   it('surfaces the loaded habit of a group that also names one that did not load', () => {
     const groups = makeGroups([['g1', { habits: { unloaded: true, h1: true }, recurrence: timesPerDay(1) }]])
-    const result = build(groups, makeHabits([['h1', {}]]), `${MONDAY_DATE} 17:00`)
+    const result = build(groups, makeStores([['h1', {}]]), `${MONDAY_DATE} 17:00`)
     expect(result.upNext.map(row => row.habitId)).toEqual(['h1'])
   })
 
   it('places a group with no recurrence into other', () => {
     const groups = makeGroups([['g1', { habits: { h1: true }}]])
-    const habits = makeHabits([['h1', {}]])
-    const result = build(groups, habits, `${MONDAY_DATE} 17:00`)
+    const stores = makeStores([['h1', {}]])
+    const result = build(groups, stores, `${MONDAY_DATE} 17:00`)
     expect(result.otherGroupIds).toContain('g1')
   })
 
   it('skips undefined group entries', () => {
     const groups: GroupsInput = { g1: undefined }
-    const result = build(groups, makeHabits([]), `${MONDAY_DATE} 17:00`)
+    const result = build(groups, makeStores([]), `${MONDAY_DATE} 17:00`)
     expect(result).toEqual({ carried: [], upNext: [], otherGroupIds: [] })
   })
 
@@ -79,8 +82,8 @@ describe('buildHomeSections', () => {
     const groups = makeGroups([
       ['g1', { habits: { h1: true }, recurrence: timesPerDay(1), lastServedAt: COMPLETED_YESTERDAY }],
     ])
-    const habits = makeHabits([['h1', { timestamp: COMPLETED_YESTERDAY, type: 'completed' }]])
-    const result = build(groups, habits, `${MONDAY_DATE} 17:00`)
+    const stores = makeStores([['h1', { timestamp: COMPLETED_YESTERDAY, type: 'completed' }]])
+    const result = build(groups, stores, `${MONDAY_DATE} 17:00`)
     expect(result.carried).toHaveLength(1)
     expect(result.carried[0].groupId).toBe('g1')
     expect(result.carried[0].dueSinceMs).toBe(3 * 60 * 60 * 1000)
@@ -93,8 +96,8 @@ describe('buildHomeSections', () => {
     const groups = makeGroups([
       ['g1', { habits: { h1: true }, recurrence: timesPerDay(4), lastServedAt: COMPLETED_YESTERDAY }],
     ])
-    const habits = makeHabits([['h1', { timestamp: COMPLETED_YESTERDAY, type: 'completed' }]])
-    const result = build(groups, habits, `${MONDAY_DATE} 15:40`)
+    const stores = makeStores([['h1', { timestamp: COMPLETED_YESTERDAY, type: 'completed' }]])
+    const result = build(groups, stores, `${MONDAY_DATE} 15:40`)
     expect(result.upNext).toHaveLength(1)
     expect(result.upNext[0].kind).toBe('now')
     expect(result.carried).toHaveLength(0)
@@ -104,8 +107,8 @@ describe('buildHomeSections', () => {
     const groups = makeGroups([
       ['g1', { habits: { h1: true }, recurrence: timesPerDay(4), lastServedAt: COMPLETED_YESTERDAY }],
     ])
-    const habits = makeHabits([['h1', { timestamp: COMPLETED_YESTERDAY, type: 'completed' }]])
-    const result = build(groups, habits, `${MONDAY_DATE} 15:45`)
+    const stores = makeStores([['h1', { timestamp: COMPLETED_YESTERDAY, type: 'completed' }]])
+    const result = build(groups, stores, `${MONDAY_DATE} 15:45`)
     expect(result.upNext).toHaveLength(1)
     expect(result.upNext[0].kind).toBe('now')
   })
@@ -115,8 +118,8 @@ describe('buildHomeSections', () => {
     const groups = makeGroups([
       ['g1', { habits: { h1: true }, recurrence: timesPerDay(4), lastServedAt: COMPLETED_YESTERDAY }],
     ])
-    const habits = makeHabits([['h1', { timestamp: COMPLETED_YESTERDAY, type: 'completed' }]])
-    const result = build(groups, habits, `${MONDAY_DATE} 15:46`)
+    const stores = makeStores([['h1', { timestamp: COMPLETED_YESTERDAY, type: 'completed' }]])
+    const result = build(groups, stores, `${MONDAY_DATE} 15:46`)
     expect(result.carried).toHaveLength(1)
     expect(result.upNext).toHaveLength(0)
   })
@@ -133,11 +136,11 @@ describe('buildHomeSections', () => {
       }],
       ['g_slow', { habits: { x: true, h_own: true }, recurrence: timesPerDay(1) }],
     ])
-    const habits = makeHabits([
+    const stores = makeStores([
       ['x', { timestamp: dayjs(`${MONDAY_DATE} 16:30`).valueOf(), type: 'completed' }],
       ['h_own', {}],
     ])
-    const result = build(groups, habits, `${MONDAY_DATE} 17:00`)
+    const result = build(groups, stores, `${MONDAY_DATE} 17:00`)
 
     expect(result.carried.map(r => r.groupId)).toEqual(['g_slow'])
     expect(result.carried[0].habitId).toBe('h_own')
@@ -148,8 +151,8 @@ describe('buildHomeSections', () => {
     // occurrence 14:00, now 17:00 → 3h "behind", but the habit has never been completed.
     // A brand-new rotation has no history to carry over → it belongs at the top of Up next.
     const groups = makeGroups([['g1', { habits: { h1: true }, recurrence: timesPerDay(1) }]])
-    const habits = makeHabits([['h1', {}]])
-    const result = build(groups, habits, `${MONDAY_DATE} 17:00`)
+    const stores = makeStores([['h1', {}]])
+    const result = build(groups, stores, `${MONDAY_DATE} 17:00`)
     expect(result.carried).toHaveLength(0)
     expect(result.upNext).toHaveLength(1)
     expect(result.upNext[0].kind).toBe('now')
@@ -163,19 +166,19 @@ describe('buildHomeSections', () => {
       ['g_recent', { habits: { h_r: true }, recurrence: timesPerDay(4), lastServedAt: COMPLETED_YESTERDAY }],
       ['g_new', { habits: { h_n: true }, recurrence: timesPerDay(1) }],
     ])
-    const habits = makeHabits([
+    const stores = makeStores([
       ['h_r', { timestamp: COMPLETED_YESTERDAY, type: 'completed' }],
       ['h_n', {}],
     ])
-    const result = build(groups, habits, `${MONDAY_DATE} 15:40`)
+    const result = build(groups, stores, `${MONDAY_DATE} 15:40`)
     expect(result.upNext.map(r => r.groupId)).toEqual(['g_new', 'g_recent'])
   })
 
   it('carries a skip-only rotation — a skip is history, so it is not new', () => {
     // only ever skipped → still behind (skip ≠ complete), but it has history → carried, not a "now" pin
     const groups = makeGroups([['g1', { habits: { h1: true }, recurrence: timesPerDay(1) }]])
-    const habits = makeHabits([['h1', { timestamp: dayjs(`${MONDAY_DATE} 15:00`).valueOf(), type: 'skipped' }]])
-    const result = build(groups, habits, `${MONDAY_DATE} 17:00`)
+    const stores = makeStores([['h1', { timestamp: dayjs(`${MONDAY_DATE} 15:00`).valueOf(), type: 'skipped' }]])
+    const result = build(groups, stores, `${MONDAY_DATE} 17:00`)
     expect(result.carried).toHaveLength(1)
     expect(result.carried[0].dueSinceMs).toBe(3 * 60 * 60 * 1000)
     expect(result.upNext).toHaveLength(0)
@@ -184,11 +187,11 @@ describe('buildHomeSections', () => {
   it('treats a rotation as having history when any of its habits was actioned', () => {
     // h2 skipped, h1 never actioned → the rotation has history → carried
     const groups = makeGroups([['g1', { habits: { h1: true, h2: true }, recurrence: timesPerDay(1) }]])
-    const habits = makeHabits([
+    const stores = makeStores([
       ['h1', {}],
       ['h2', { timestamp: dayjs(`${MONDAY_DATE} 15:00`).valueOf(), type: 'skipped' }],
     ])
-    const result = build(groups, habits, `${MONDAY_DATE} 17:00`)
+    const result = build(groups, stores, `${MONDAY_DATE} 17:00`)
     expect(result.carried).toHaveLength(1)
     expect(result.upNext).toHaveLength(0)
   })
@@ -198,11 +201,11 @@ describe('buildHomeSections', () => {
     const groups = makeGroups([
       ['g1', { habits: { h1: true, h2: true }, recurrence: timesPerDay(1), lastServedAt: COMPLETED_YESTERDAY }],
     ])
-    const habits = makeHabits([
+    const stores = makeStores([
       ['h1', { timestamp: COMPLETED_YESTERDAY, type: 'completed' }],
       ['h2', { timestamp: dayjs(`${MONDAY_DATE} 16:30`).valueOf(), type: 'skipped' }],
     ])
-    const result = build(groups, habits, `${MONDAY_DATE} 17:00`)
+    const result = build(groups, stores, `${MONDAY_DATE} 17:00`)
     expect(result.carried).toHaveLength(1)
   })
 
@@ -215,8 +218,8 @@ describe('buildHomeSections', () => {
         lastServedAt: COMPLETED_AFTER_TODAYS_OCCURRENCE,
       }],
     ])
-    const habits = makeHabits([['h1', { timestamp: COMPLETED_AFTER_TODAYS_OCCURRENCE, type: 'completed' }]])
-    const result = build(groups, habits, `${MONDAY_DATE} 15:00`)
+    const stores = makeStores([['h1', { timestamp: COMPLETED_AFTER_TODAYS_OCCURRENCE, type: 'completed' }]])
+    const result = build(groups, stores, `${MONDAY_DATE} 15:00`)
     expect(result.upNext).toHaveLength(1)
     expect(result.upNext[0].kind).toBe('upcoming')
     if (result.upNext[0].kind === 'upcoming') {
@@ -234,8 +237,8 @@ describe('buildHomeSections', () => {
         lastServedAt: dayjs(`${MONDAY_DATE} 13:00`).valueOf(),
       }],
     ])
-    const habits = makeHabits([['h1', { timestamp: dayjs(`${MONDAY_DATE} 13:00`).valueOf(), type: 'completed' }]])
-    const result = build(groups, habits, `${MONDAY_DATE} 13:30`)
+    const stores = makeStores([['h1', { timestamp: dayjs(`${MONDAY_DATE} 13:00`).valueOf(), type: 'completed' }]])
+    const result = build(groups, stores, `${MONDAY_DATE} 13:30`)
     expect(result.carried).toHaveLength(0)
     expect(result.upNext).toHaveLength(1)
     expect(result.upNext[0].kind).toBe('upcoming')
@@ -253,8 +256,8 @@ describe('buildHomeSections', () => {
         lastServedAt: COMPLETED_AFTER_TODAYS_OCCURRENCE,
       }],
     ])
-    const habits = makeHabits([['h1', { timestamp: COMPLETED_AFTER_TODAYS_OCCURRENCE, type: 'completed' }]])
-    const result = build(groups, habits, `${MONDAY_DATE} 15:00`)
+    const stores = makeStores([['h1', { timestamp: COMPLETED_AFTER_TODAYS_OCCURRENCE, type: 'completed' }]])
+    const result = build(groups, stores, `${MONDAY_DATE} 15:00`)
     expect(result.otherGroupIds).toContain('g1')
     expect(result.carried).toHaveLength(0)
     expect(result.upNext).toHaveLength(0)
@@ -266,11 +269,11 @@ describe('buildHomeSections', () => {
       ['g1', { habits: { h1: true }, recurrence: timesPerDay(1), lastServedAt: COMPLETED_YESTERDAY }],
       ['g2', { habits: { h2: true }, recurrence: timesPerDay(4), lastServedAt: COMPLETED_YESTERDAY }],
     ])
-    const habits = makeHabits([
+    const stores = makeStores([
       ['h1', { timestamp: COMPLETED_YESTERDAY, type: 'completed' }],
       ['h2', { timestamp: COMPLETED_YESTERDAY, type: 'completed' }],
     ])
-    const result = build(groups, habits, `${MONDAY_DATE} 17:00`)
+    const result = build(groups, stores, `${MONDAY_DATE} 17:00`)
     expect(result.carried).toHaveLength(2)
     expect(result.carried[0].groupId).toBe('g1')
     expect(result.carried[1].groupId).toBe('g2')
@@ -286,11 +289,11 @@ describe('buildHomeSections', () => {
       }],
       ['g_now', { habits: { h_n: true }, recurrence: timesPerDay(1) }],
     ])
-    const habits = makeHabits([
+    const stores = makeStores([
       ['h_u', { timestamp: COMPLETED_AFTER_TODAYS_OCCURRENCE, type: 'completed' }],
       ['h_n', {}],
     ])
-    const result = build(groups, habits, `${MONDAY_DATE} 16:10`)
+    const result = build(groups, stores, `${MONDAY_DATE} 16:10`)
     expect(result.upNext[0].kind).toBe('now')
     expect(result.upNext[1].kind).toBe('upcoming')
   })
@@ -302,12 +305,12 @@ describe('buildHomeSections', () => {
       ['g2', { habits: { h2: true }, recurrence: timesPerDay(1), lastServedAt: COMPLETED_AFTER_TODAYS_OCCURRENCE }],
       ['g3', { habits: { h3: true }, recurrence: timesPerDay(1), lastServedAt: COMPLETED_AFTER_TODAYS_OCCURRENCE }],
     ])
-    const habits = makeHabits([
+    const stores = makeStores([
       ['h1', { timestamp: COMPLETED_AFTER_TODAYS_OCCURRENCE, type: 'completed' }],
       ['h2', { timestamp: COMPLETED_AFTER_TODAYS_OCCURRENCE, type: 'completed' }],
       ['h3', { timestamp: COMPLETED_AFTER_TODAYS_OCCURRENCE, type: 'completed' }],
     ])
-    const result = build(groups, habits, `${MONDAY_DATE} 15:00`)
+    const result = build(groups, stores, `${MONDAY_DATE} 15:00`)
     expect(result.otherGroupIds).toEqual(['g1', 'g2', 'g3'])
   })
 
@@ -322,13 +325,13 @@ describe('buildHomeSections', () => {
       ['g_new', { habits: { h3: true }, recurrence: timesPerDay(1) }],
       ['g_other', { habits: { h4: true }, recurrence: timesPerDay(1), lastServedAt: COMPLETED_AFTER_TODAYS_OCCURRENCE }],
     ])
-    const habits = makeHabits([
+    const stores = makeStores([
       ['h1', { timestamp: COMPLETED_YESTERDAY, type: 'completed' }], // carried (behind 3h, has history)
       ['h2', { timestamp: COMPLETED_AFTER_TODAYS_OCCURRENCE, type: 'completed' }], // upcoming (next at 20:00)
       ['h3', {}], // new → now
       ['h4', { timestamp: COMPLETED_AFTER_TODAYS_OCCURRENCE, type: 'completed' }], // not behind, next tomorrow → other
     ])
-    const result = build(groups, habits, `${MONDAY_DATE} 17:00`)
+    const result = build(groups, stores, `${MONDAY_DATE} 17:00`)
 
     const allIds = [
       ...result.carried.map(r => r.groupId),

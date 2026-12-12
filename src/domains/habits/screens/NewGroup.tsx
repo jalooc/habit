@@ -18,7 +18,7 @@ const NewGroup = () => {
     const trimmedName = name.trim()
     if (!trimmedName) return
     navigation.goBack()
-    setGroups(groups => ({ ...groups, [randomUUID()]: { name: trimmedName, habits: {}, lastServedAt: null }}))
+    setGroups(groups => ({ ...groups, [randomUUID()]: { name: trimmedName, habits: {}}}))
   }
 
   return (

@@ -1,8 +1,9 @@
 import { pipe, sort, take } from 'remeda'
 import dayjs, { Dayjs } from 'dayjs'
 
-import { GroupsStore } from 'src/domains/habits/stores/groups'
 import { HabitsStore } from 'src/domains/habits/stores/habits'
+import type { getLatestTicks } from 'src/domains/habits/utils/ticks'
+import type { withLastServedAt } from 'src/domains/habits/utils/lastServedAt'
 import { createGroupScreenLink } from 'src/domains/habits/utils/linking'
 import nextTurnDueAt from 'src/domains/habits/utils/nextTurnDueAt'
 import orderQueue from 'src/domains/habits/utils/orderQueue'
@@ -19,12 +20,13 @@ type ScheduledNotification = {
 }
 
 export default (
-  groups: GroupsStore,
+  groups: ReturnType<typeof withLastServedAt>,
   allHabitsMap: HabitsStore,
+  latestTicks: ReturnType<typeof getLatestTicks>,
   dayBoundaries: Parameters<typeof getOccurrence['next']>[2],
 ): ScheduledNotification[] => {
   const all = Object.entries(groups).flatMap(([groupId, group]) => {
-    const upNextId = orderQueue(Object.keys(group.habits), allHabitsMap).at(0)
+    const upNextId = orderQueue(Object.keys(group.habits), allHabitsMap, latestTicks).at(0)
     if (!group.recurrence || upNextId === undefined) return []
 
     const nextNameHabitName = allHabitsMap[upNextId].name

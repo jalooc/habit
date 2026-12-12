@@ -4,6 +4,8 @@ import buildNotifications from './buildNotifications'
 import { devLog } from 'src/domains/devTools/utils/devLog'
 import groupsAtom from 'src/domains/habits/stores/groups'
 import habitsAtom from 'src/domains/habits/stores/habits'
+import ticksAtom, { latestTicksAtom } from 'src/domains/habits/stores/ticks'
+import { groupsWithLastServedAtAtom } from 'src/domains/habits/utils/lastServedAt'
 import dayBoundariesAtom from 'src/domains/misc/stores/dayBoundaries'
 import { serializeError } from 'serialize-error'
 import pDebounce from 'p-debounce'
@@ -32,8 +34,9 @@ const resetNotifications = async (notifications: ReturnType<typeof buildNotifica
 const reschedule = pDebounce.promise(async () => {
   try {
     const notifications = buildNotifications(
-      store.get(groupsAtom),
+      store.get(groupsWithLastServedAtAtom),
       store.get(habitsAtom),
+      store.get(latestTicksAtom),
       store.get(dayBoundariesAtom),
     )
     devLog('rescheduling notifications', { notifications })
@@ -48,7 +51,8 @@ const reschedule = pDebounce.promise(async () => {
 // covers changes made before the scheduler was up and carries the 64-notification horizon forward on
 // launches where nothing changes; it must run after the notification channels exist (see App).
 export const startNotificationsScheduler = () => {
-  const unsubscribes = [groupsAtom, habitsAtom, dayBoundariesAtom].map(source => store.sub(source, reschedule))
+  const unsubscribes = [groupsAtom, habitsAtom, ticksAtom, dayBoundariesAtom]
+    .map(source => store.sub(source, reschedule))
   const receivedListener = Notifications.addNotificationReceivedListener(async () => {
     const pending = await Notifications.getAllScheduledNotificationsAsync()
     if (pending.length === 0) await reschedule()

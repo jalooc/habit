@@ -1,33 +1,17 @@
 import { atom, getDefaultStore } from 'jotai'
-import groupsAtom, { withGroupUpdated, withHabitLinked, withHabitUnlinked } from 'src/domains/habits/stores/groups'
-import habitsAtom, { withHabitUpdated } from 'src/domains/habits/stores/habits'
+import groupsAtom, { withHabitLinked, withHabitUnlinked } from 'src/domains/habits/stores/groups'
+import habitsAtom from 'src/domains/habits/stores/habits'
 import lastActionAtom from 'src/domains/habits/stores/lastAction'
+import ticksAtom from 'src/domains/habits/stores/ticks'
+import { withTickAdded, withTickRemoved } from 'src/domains/habits/utils/ticks'
 
 const store = getDefaultStore()
 
 const actionHabitAtom = atom(null, (get, set, habitId: string, type: 'completed' | 'skipped', groupId: string) => {
-  const habit = get(habitsAtom)[habitId]
-  const rotations = get(groupsAtom)
   const now = Date.now()
 
-  set(lastActionAtom, {
-    habitId,
-    habitName: habit.name,
-    groupId,
-    type,
-    prevLastActioned: habit.lastActioned,
-    prevLastServedAt: Object.hasOwn(rotations, groupId) ? rotations[groupId].lastServedAt : null,
-    at: now,
-  })
-
-  set(habitsAtom, habits => withHabitUpdated(habits, habitId, current => ({
-    ...current,
-    lastActioned: { timestamp: now, type },
-  })))
-
-  if (type === 'completed') {
-    set(groupsAtom, groups => withGroupUpdated(groups, groupId, group => ({ ...group, lastServedAt: now })))
-  }
+  set(lastActionAtom, { habitId, habitName: get(habitsAtom)[habitId].name, groupId, type, at: now })
+  set(ticksAtom, ticks => withTickAdded(ticks, habitId, now, { type, turns: { [groupId]: true }}))
 })
 
 const linkHabitAtom = atom(null, (get, set, habitId: string, groupId: string) => {
@@ -68,12 +52,7 @@ const undoLastActionAtom = atom(null, (get, set) => {
       groups,
     ))
   } else {
-    set(habitsAtom, habits => withHabitUpdated(habits, action.habitId, ({ lastActioned: _undone, ...habit }) =>
-      action.prevLastActioned === undefined ? habit : { ...habit, lastActioned: action.prevLastActioned }))
-    set(groupsAtom, groups => withGroupUpdated(groups, action.groupId, group => ({
-      ...group,
-      lastServedAt: action.prevLastServedAt,
-    })))
+    set(ticksAtom, ticks => withTickRemoved(ticks, action.habitId, action.at))
   }
 
   set(lastActionAtom, undefined)

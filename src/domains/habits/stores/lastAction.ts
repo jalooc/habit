@@ -1,7 +1,6 @@
 import { atom } from 'jotai'
 
 import habitsAtom, { type HabitsStore } from 'src/domains/habits/stores/habits'
-import type { GroupsStore } from 'src/domains/habits/stores/groups'
 import { deleteImageFiles } from 'src/domains/habits/utils/habitImages'
 
 type TickAction = {
@@ -9,8 +8,6 @@ type TickAction = {
   habitId: string,
   habitName: string,
   groupId: string,
-  prevLastActioned: HabitsStore[string]['lastActioned'],
-  prevLastServedAt: GroupsStore[string]['lastServedAt'],
   at: number,
 }
 

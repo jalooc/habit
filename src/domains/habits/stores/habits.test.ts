@@ -12,16 +12,9 @@ const parseStrictly = (value: unknown) => parsePersistedHabits(value, (_habitId,
   throw error
 })
 
-describe('v2 data (current shape)', () => {
-  it('parses a habit with lastActioned unchanged', () => {
-    const habits = {
-      [HABIT_ID]: {
-        name: 'Stretch',
-        description: 'Neck and back',
-        images: ['a.jpg'],
-        lastActioned: { timestamp: 1750000000000, type: 'completed' },
-      },
-    }
+describe('v3 data (current shape)', () => {
+  it('parses a habit unchanged', () => {
+    const habits = { [HABIT_ID]: { name: 'Stretch', description: 'Neck and back', images: ['a.jpg'] }}
     expect(parseStrictly(habits)).toEqual(habits)
   })
 
@@ -31,44 +24,18 @@ describe('v2 data (current shape)', () => {
   })
 })
 
-describe('v1 data (lastCompleted ISO string)', () => {
-  it('migrates lastCompleted into a completed lastActioned', () => {
-    const result = parseStrictly({
-      [HABIT_ID]: { name: 'Stretch', lastCompleted: '2026-06-01T09:30:00.000Z' },
-    })
-    expect(result[HABIT_ID]).toEqual({
-      name: 'Stretch',
-      lastActioned: {
-        timestamp: new Date('2026-06-01T09:30:00.000Z').getTime(),
-        type: 'completed',
-      },
-    })
-  })
-
-  it('re-parses its own migration output (the shape persisted after the next save)', () => {
-    const migrated = parseStrictly({
-      [HABIT_ID]: { name: 'Stretch', lastCompleted: '2026-06-01T09:30:00.000Z' },
-    })
-    expect(parseStrictly(migrated)).toEqual(migrated)
-  })
-
-  it('migrates a habit without lastCompleted as-is', () => {
-    expect(parseStrictly({ [HABIT_ID]: { name: 'Stretch' }})).toEqual({
-      [HABIT_ID]: { name: 'Stretch' },
-    })
-  })
-})
-
-// The store that preceded this one wrote one field at a time, so a v1 habit ticked since holds its
-// `lastCompleted` next to a `lastActioned`. No single version describes it, and rejecting it lost
-// every habit at once.
-describe('a habit whose fields are from different versions', () => {
-  it('keeps the newer record of when it was last actioned', () => {
-    const lastActioned = { timestamp: new Date('2026-07-01T08:00:00.000Z').getTime(), type: 'skipped' }
-
-    expect(parseStrictly({
-      [HABIT_ID]: { name: 'Stretch', lastCompleted: '2026-06-01T09:30:00.000Z', lastActioned },
-    })).toEqual({ [HABIT_ID]: { name: 'Stretch', lastActioned }})
+// `tickLogMigration` has copied them to the ticks store by then
+describe('a habit still holding its ticks from before the tick log', () => {
+  it.each([
+    ['a v2 lastActioned', { lastActioned: { timestamp: 1750000000000, type: 'skipped' }}],
+    ['a v1 lastCompleted', { lastCompleted: '2026-06-01T09:30:00.000Z' }],
+    // the store that preceded this one never removed a field, so one habit can hold both
+    ['a lastCompleted next to a lastActioned', {
+      lastCompleted: '2026-06-01T09:30:00.000Z',
+      lastActioned: { timestamp: 1750000000000, type: 'skipped' },
+    }],
+  ])('reads as the habit alone when it holds %s', (_, ticksBeforeTickLog) => {
+    expect(parseStrictly({ [HABIT_ID]: { name: 'Stretch', ...ticksBeforeTickLog }})).toEqual({ [HABIT_ID]: { name: 'Stretch' }})
   })
 })
 

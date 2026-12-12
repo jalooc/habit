@@ -1,13 +1,14 @@
 import { groupBy, sortBy } from 'remeda'
 import type { HabitsStore } from 'src/domains/habits/stores/habits'
 import type { GroupsStore } from 'src/domains/habits/stores/groups'
+import type { getLatestTicks } from 'src/domains/habits/utils/ticks'
 import orderQueue from 'src/domains/habits/utils/orderQueue'
 import { formatQueuePlace } from 'src/domains/habits/utils/queuePlace'
 
 // One card per habit, however many rotations it sits in, with its place in each rotation's queue.
-const buildHabitCards = (habits: HabitsStore, groups: GroupsStore) => {
+const buildHabitCards = (habits: HabitsStore, groups: GroupsStore, latestTicks: ReturnType<typeof getLatestTicks>) => {
   const places = Object.entries(groups).flatMap(([groupId, group]) =>
-    orderQueue(Object.keys(group.habits), habits).map((habitId, index, queue) => ({
+    orderQueue(Object.keys(group.habits), habits, latestTicks).map((habitId, index, queue) => ({
       habitId,
       groupId,
       groupName: group.name,

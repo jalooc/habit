@@ -4,6 +4,7 @@ import { randomUUID } from 'expo-crypto'
 import { getDefaultStore } from 'jotai'
 import habitsAtom from 'src/domains/habits/stores/habits'
 import groupsAtom from 'src/domains/habits/stores/groups'
+import ticksAtom from 'src/domains/habits/stores/ticks'
 import dayBoundariesAtom from 'src/domains/misc/stores/dayBoundaries'
 import { getUnreadableCopies } from 'src/domains/misc/utils/atomWithMMKV'
 import { imagesDir } from 'src/domains/habits/utils/habitImages'
@@ -15,10 +16,11 @@ export const exportData = async () => {
   const store = getDefaultStore()
 
   const payload = {
-    version: 2,
+    version: 3,
     exportedAt: new Date().toISOString(),
     habits: store.get(habitsAtom),
     groups: store.get(groupsAtom),
+    ticks: store.get(ticksAtom),
     dayBoundaries: store.get(dayBoundariesAtom),
     // what the app couldn't read lives only on this device otherwise; import ignores it
     unreadable: getUnreadableCopies(),

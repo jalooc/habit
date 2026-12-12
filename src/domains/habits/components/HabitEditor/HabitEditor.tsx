@@ -30,22 +30,17 @@ type Props = {
   { groupId?: undefined, habitId: string, onRemoved: () => unknown }
 )
 
-type HabitFields = Omit<HabitsStore[string], 'lastActioned'>
-
 // The habit and its membership land in one write, so nothing derived from the stores sees the
 // rotation point at a habit that isn't there yet.
-const createHabitAtom = atom(null, (_get, set, groupId: string, fields: HabitFields) => {
+const createHabitAtom = atom(null, (_get, set, groupId: string, fields: HabitsStore[string]) => {
   const habitId = randomUUID()
 
   set(habitsAtom, habits => ({ ...habits, [habitId]: fields }))
   set(groupsAtom, groups => withHabitLinked(groups, groupId, habitId))
 })
 
-const updateHabitAtom = atom(null, (_get, set, habitId: string, fields: HabitFields) => {
-  set(habitsAtom, habits => withHabitUpdated(habits, habitId, ({ lastActioned }) => ({
-    ...fields,
-    ...(lastActioned && { lastActioned }),
-  })))
+const updateHabitAtom = atom(null, (_get, set, habitId: string, fields: HabitsStore[string]) => {
+  set(habitsAtom, habits => withHabitUpdated(habits, habitId, () => fields))
 })
 
 const HabitEditor = ({ groupId, habitId, onDone, onCancel, onRemoved }: Props) => {

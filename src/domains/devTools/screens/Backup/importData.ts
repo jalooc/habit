@@ -6,6 +6,8 @@ import { randomUUID } from 'expo-crypto'
 import { atom, getDefaultStore } from 'jotai'
 import habitsAtom, { type HabitsStore, parsePersistedHabits } from 'src/domains/habits/stores/habits'
 import groupsAtom, { type GroupsStore, parsePersistedGroups } from 'src/domains/habits/stores/groups'
+import ticksAtom, { type TicksStore, parsePersistedTicks } from 'src/domains/habits/stores/ticks'
+import { withTickLog } from 'src/domains/habits/stores/tickLogMigration'
 import dayBoundariesAtom, { dayBoundariesSchema } from 'src/domains/misc/stores/dayBoundaries'
 import lastActionAtom from 'src/domains/habits/stores/lastAction'
 import { cleanupOrphanedImages, imagesDir } from 'src/domains/habits/utils/habitImages'
@@ -13,16 +15,18 @@ import { devLog } from 'src/domains/devTools/utils/devLog'
 import { toNativePath } from './backupUtils'
 
 const backupSchema = z.object({
-  version: z.union([z.literal(1), z.literal(2)]),
+  version: z.union([z.literal(1), z.literal(2), z.literal(3)]),
   exportedAt: z.iso.datetime(),
   habits: z.unknown(),
   groups: z.unknown(),
+  ticks: z.unknown(),
   dayBoundaries: dayBoundariesSchema,
 })
 
 type ParsedBackup = {
   habits: HabitsStore,
   groups: GroupsStore,
+  ticks: TicksStore,
   dayBoundaries: z.infer<typeof dayBoundariesSchema>,
 }
 
@@ -33,6 +37,7 @@ type ParsedBackup = {
 const applyBackupAtom = atom(null, (_get, set, backup: ParsedBackup) => {
   set(habitsAtom, backup.habits)
   set(groupsAtom, backup.groups)
+  set(ticksAtom, backup.ticks)
   set(dayBoundariesAtom, backup.dayBoundaries)
   set(lastActionAtom, undefined)
 })
@@ -88,11 +93,14 @@ const importZip = async (uri: string) => {
 }
 
 const parseBackup = (serializedData: string) => {
-  const { habits, groups, dayBoundaries } = backupSchema.parse(JSON.parse(serializedData))
+  const { habits, dayBoundaries, ...backup } = backupSchema.parse(JSON.parse(serializedData))
+  // Only for data from before the tick log: a backup without `ticks` keeps them on the habits.
+  const { groups, ticks } = backup.ticks === undefined ? withTickLog({ habits, groups: backup.groups }) : backup
 
   return {
     habits: parsePersistedHabits(habits, rejectUnreadable('Habit')),
     groups: parsePersistedGroups(groups, rejectUnreadable('Rotation')),
+    ticks: parsePersistedTicks(ticks, rejectUnreadable('The ticks of habit')),
     dayBoundaries,
   }
 }

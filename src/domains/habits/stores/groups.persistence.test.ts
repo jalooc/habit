@@ -18,7 +18,6 @@ const {
   WRITTEN_SINCE,
   UNTOUCHED_SINCE,
   UNREADABLE,
-  HABIT_ID,
   SERVED_AT,
 } = await vi.hoisted(async () => {
   const { mmkvStorage } = await import('src/domains/misc/utils/atomWithMMKV')
@@ -47,6 +46,7 @@ const {
 })
 
 import groupsAtom, { withGroupUpdated } from './groups'
+import { groupsWithLastServedAtAtom } from 'src/domains/habits/utils/lastServedAt'
 import { getUnreadableCopies } from 'src/domains/misc/utils/atomWithMMKV'
 
 const store = getDefaultStore()
@@ -62,26 +62,21 @@ describe('loading a table whose groups are not all the same version', () => {
   })
 
   it('keeps the service record of the group that already had one', () => {
-    expect(store.get(groupsAtom)[WRITTEN_SINCE].lastServedAt).toBe(SERVED_AT)
+    expect(store.get(groupsWithLastServedAtAtom)[WRITTEN_SINCE].lastServedAt).toBe(SERVED_AT)
   })
 
   it('brings the older group up as never served, not as served by a habit it shares', () => {
-    // its habit carries a completion from 8_000, and reading that here is exactly the
-    // cross-rotation credit the service record exists to stop
-    expect(store.get(groupsAtom)[UNTOUCHED_SINCE].lastServedAt).toBeNull()
+    // its habit's completion at 8_000 took no turn here; counting it would be cross-rotation credit
+    expect(store.get(groupsWithLastServedAtAtom)[UNTOUCHED_SINCE].lastServedAt).toBeNull()
   })
 
   it('settles the whole table in the current shape on the first change to any group', () => {
     // the load itself writes nothing back, so the stored group stays a version behind until then
-    expect(storedGroups()[UNTOUCHED_SINCE]).not.toHaveProperty('lastServedAt')
+    expect(storedGroups()[WRITTEN_SINCE]).toHaveProperty('lastServedAt')
 
     renameWrittenSince()
 
-    expect(storedGroups()[UNTOUCHED_SINCE]).toEqual({
-      name: 'Untouched since',
-      habits: { [HABIT_ID]: true },
-      lastServedAt: null,
-    })
+    expect(storedGroups()[WRITTEN_SINCE]).toEqual({ name: 'Renamed', habits: {}, lastServedAtBeforeTickLog: SERVED_AT })
     // the group that couldn't be read is dropped from disk too, but its bytes stay aside
     expect(storedGroups()).not.toHaveProperty(UNREADABLE)
     expect(Object.values(getUnreadableCopies())).toEqual([STORED_GROUPS])
