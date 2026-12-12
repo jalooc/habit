@@ -66,7 +66,7 @@ describe('buildNotifications', () => {
       title: 'group 0',
       body: 'habit 0 0',
       date: dayjs('2026-07-06 14:00').toDate(),
-      data: { url: 'group/group-0' },
+      data: { groupId: 'group-0', url: 'group/group-0' },
     })
   })
 

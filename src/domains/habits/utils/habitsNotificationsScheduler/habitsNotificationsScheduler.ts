@@ -1,6 +1,7 @@
 import { getDefaultStore } from 'jotai'
 import * as Notifications from 'src/domains/notifications/utils/notifications'
 import buildNotifications from './buildNotifications'
+import findStaleNotifications from './findStaleNotifications'
 import { devLog } from 'src/domains/devTools/utils/devLog'
 import groupsAtom from 'src/domains/habits/stores/groups'
 import habitsAtom from 'src/domains/habits/stores/habits'
@@ -31,16 +32,24 @@ const resetNotifications = async (notifications: ReturnType<typeof buildNotifica
   ))
 }
 
+// Cancelling scheduled notifications leaves the ones already in the tray alone, so those are pruned
+// separately, or a reminder about a served turn stays there until swiped away.
+const dismissStaleNotifications = async (...sources: Parameters<typeof buildNotifications>) => {
+  const stale = findStaleNotifications(await Notifications.getPresentedNotificationsAsync(), ...sources)
+  await Promise.all(stale.map(Notifications.dismissNotificationAsync))
+}
+
 const reschedule = pDebounce.promise(async () => {
   try {
-    const notifications = buildNotifications(
+    const sources = [
       store.get(groupsWithLastServedAtAtom),
       store.get(habitsAtom),
       store.get(latestTicksAtom),
       store.get(dayBoundariesAtom),
-    )
+    ] as const
+    const notifications = buildNotifications(...sources)
     devLog('rescheduling notifications', { notifications })
-    await resetNotifications(notifications)
+    await Promise.all([resetNotifications(notifications), dismissStaleNotifications(...sources)])
   } catch (rawError) {
     const error = serializeError(rawError)
     devLog('failed to reschedule notifications', { error })

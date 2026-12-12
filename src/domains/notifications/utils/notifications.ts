@@ -59,6 +59,10 @@ export {
   cancelAllScheduledNotificationsAsync,
   addNotificationReceivedListener,
   getAllScheduledNotificationsAsync,
+  getPresentedNotificationsAsync,
+  dismissNotificationAsync,
   setNotificationHandler,
   SchedulableTriggerInputTypes,
 } from 'expo-notifications'
+
+export type { Notification } from 'expo-notifications'
