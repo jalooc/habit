@@ -26,11 +26,10 @@ const groupObjectSchema = z.object({
   lastServedAt: z.number().nullable(),
 }).strict()
 
-// What a stored or backed-up group may look like, which is not the same thing: older payloads hold
-// a v1 RRULE string for `recurrence` and no `lastServedAt` at all, and a backup may mix groups of
-// different ages. So versions are not discriminated — every field is read in whichever shape it is
-// in and normalised on the way through. The whole table is written back on the first change, which
-// is what settles the normalised shape on disk.
+// Only for data from before the current shape; a first version would read `groupObjectSchema` alone.
+// Older groups hold an RRULE string `recurrence` and no `lastServedAt`, and a backup can mix groups of
+// different ages, so each field is normalised on its own instead of picking a version. The first
+// change writes the whole table back in the current shape.
 const persistedGroupSchema = z.object({
   name: z.string(),
   habits: z.record(z.string(), z.literal(true)),
@@ -64,6 +63,7 @@ const parseGroup = (value: unknown): z.infer<typeof groupObjectSchema> => {
 
   return {
     ...group,
+    // only for data from before the custom recurrence engine, which stored an RRULE string
     recurrence: typeof recurrence === 'string' ? parseRRule(recurrence) : recurrence,
     lastServedAt: lastServedAt ?? NEVER_SERVED,
   }

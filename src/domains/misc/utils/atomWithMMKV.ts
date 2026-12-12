@@ -3,8 +3,8 @@ import { createMMKV } from 'react-native-mmkv'
 import { serializeError } from 'serialize-error'
 import { devLog } from 'src/domains/devTools/utils/devLog'
 
-// The id is inherited from the Legend State persist plugin this replaced, so installs from before
-// the switch keep their data.
+// Only for data from before jotai: the id is inherited from the Legend State persist plugin this
+// replaced, so installs from before the switch keep their data.
 export const mmkvStorage = createMMKV({ id: 'obsPersist' })
 
 const UNREADABLE_INFIX = '.unreadable.'

@@ -38,6 +38,8 @@ export type Recurrence = {
   specificDays?: Record<Weekday, boolean>,
 }
 
+// Only for data from before the custom recurrence engine, which stored an RRULE string; also the only
+// reason `rrule-temporal` is still a dependency.
 export const parseRRule = (rruleString: string): Recurrence => {
   const rule = new RRuleTemporal({ rruleString })
   const opts = rule.options()
