@@ -63,6 +63,7 @@ describe('buildNotifications', () => {
     const notifications = buildNotifications(groups, habits, getLatestTicks(ticks), dayBoundaries)
 
     expect(notifications[0]).toEqual({
+      identifier: `group-0@${String(dayjs('2026-07-06 14:00').valueOf())}`,
       title: 'group 0',
       body: 'habit 0 0',
       date: dayjs('2026-07-06 14:00').toDate(),

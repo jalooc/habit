@@ -13,18 +13,35 @@ const CHANNELS_DEFINITIONS = {
     importance: Notifications.AndroidImportance.HIGH,
     vibrationPattern: [0, 250, 250, 250],
   },
+  // Android sets sound and heads-up per channel, not per notification
+  reminderUpdates: {
+    name: 'Reminder updates',
+    importance: Notifications.AndroidImportance.DEFAULT,
+    sound: null,
+    enableVibrate: false,
+  },
 } as const satisfies Record<ChannelId, NotificationChannelInput>
 
 type CHANNELS_ID = keyof typeof CHANNELS_DEFINITIONS
 
+export const channelIds = {
+  reminders: 'reminders',
+  reminderUpdates: 'reminderUpdates',
+} as const satisfies { [Id in CHANNELS_ID]: Id }
+
 Notifications.setNotificationHandler({
   // eslint-disable-next-line @typescript-eslint/require-await
-  handleNotification: async () => ({
-    shouldPlaySound: true,
-    shouldSetBadge: true,
-    shouldShowBanner: true,
-    shouldShowList: true,
-  }),
+  handleNotification: async notification => {
+    // `sound: false` comes back as null
+    const isQuiet = notification.request.content.sound === null
+
+    return {
+      shouldPlaySound: !isQuiet,
+      shouldSetBadge: true,
+      shouldShowBanner: !isQuiet,
+      shouldShowList: true,
+    }
+  },
 })
 
 export const setupNotifications = async () => {
@@ -53,10 +70,18 @@ export const scheduleNotificationAsync = (param: NotificationRequestInput & {
   },
 }) => Notifications.scheduleNotificationAsync(param)
 
+export const presentNotificationQuietlyAsync = ({ identifier, content }: Pick<NotificationRequestInput, 'content'> & {
+  identifier: string,
+}) => scheduleNotificationAsync({
+  identifier,
+  content: { ...content, sound: false, interruptionLevel: 'passive' },
+  trigger: { channelId: channelIds.reminderUpdates },
+})
+
 export {
   getLastNotificationResponse,
   addNotificationResponseReceivedListener,
-  cancelAllScheduledNotificationsAsync,
+  cancelScheduledNotificationAsync,
   addNotificationReceivedListener,
   getAllScheduledNotificationsAsync,
   getPresentedNotificationsAsync,

@@ -12,8 +12,9 @@ import getOccurrence from 'src/domains/recurrence/utils/getOccurrence'
 const MAX_NOTIFICATIONS = 64 // iOS allows max 64 scheduled notifications per app
 
 type ScheduledNotification = {
+  identifier: string,
   title: string,
-  body: string | undefined,
+  body: string,
   date: Date,
   data: { groupId: string, url: string },
 }
@@ -56,7 +57,11 @@ export default (
       )
     }
 
-    return occurrences.map(occurrence => ({ ...content, date: occurrence.toDate() }))
+    return occurrences.map(occurrence => ({
+      ...content,
+      identifier: `${groupId}@${String(occurrence.valueOf())}`,
+      date: occurrence.toDate(),
+    }))
   })
 
   return pipe(
