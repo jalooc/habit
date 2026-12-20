@@ -76,7 +76,8 @@ Update this file whenever a DS feature lands or a new gap is identified.
 - **TabBar** — app is single-stack; the "due today" aggregation now lives on Home (Carried over /
   Up next — see Implemented). A dedicated Today *tab* is only worth it if more top-level destinations land.
 - **Insights / stats** (heatmap, streaks, per-rotation activity strips, ticksPerWeek) — the data is there now:
-  the ticks store keeps every habit's whole tick log, each tick naming the rotations it was made as part of.
+  the ticks store keeps every habit's whole tick log. Count a habit's ticks towards every rotation it is in; a
+  tick's `turns` only record whose turn it took.
 - **Settings screen** — only active hours exist today; a full settings surface awaits more settings.
 - **Paused rotations** (banner, dimmed list cards, ring-on-hold) — no pause concept in the data model.
 - **Onboarding** (3-page intro with ring/cadence/queue illustrations).
