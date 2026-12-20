@@ -1,6 +1,7 @@
 import { atom } from 'jotai'
 
 import habitsAtom, { type HabitsStore } from 'src/domains/habits/stores/habits'
+import type { TicksStore } from 'src/domains/habits/stores/ticks'
 import { deleteImageFiles } from 'src/domains/habits/utils/habitImages'
 
 type TickAction = {
@@ -10,6 +11,18 @@ type TickAction = {
   groupId: string,
   at: number,
 }
+
+type LoggedCompletion = { timestamp: number, tick: TicksStore[string][string] }
+
+type CompletionEditAction = {
+  habitId: string,
+  habitName: string,
+  at: number,
+} & (
+  { type: 'backfilled', added: LoggedCompletion } |
+  { type: 'changed', added: LoggedCompletion, removed: LoggedCompletion } |
+  { type: 'removed', removed: LoggedCompletion }
+)
 
 type LinkedAction = {
   type: 'linked',
@@ -28,7 +41,7 @@ type DeletedAction = {
   at: number,
 }
 
-export type LastAction = TickAction | LinkedAction | DeletedAction
+export type LastAction = TickAction | CompletionEditAction | LinkedAction | DeletedAction
 
 const offeredActionAtom = atom<LastAction | undefined>(undefined)
 

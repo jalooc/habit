@@ -1,6 +1,6 @@
 {
   "name": "habit",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "main": "index.ts",
   "scripts": {
     "start": "WITH_ROZENITE=true expo start",
@@ -16,6 +16,7 @@
     "@dev-plugins/react-navigation": "^0.4.0",
     "@expo-google-fonts/fraunces": "^0.4.1",
     "@expo-google-fonts/inter": "^0.4.2",
+    "@expo/ui": "57.0.13",
     "@react-native-vector-icons/lucide": "^13.1.2",
     "@react-navigation/native": "^7.3.16",
     "@react-navigation/native-stack": "^7.18.8",
@@ -45,6 +46,7 @@
     "jotai-effect": "^2.4.2",
     "p-debounce": "^5.1.0",
     "react": "19.2.3",
+    "react-dom": "19.2.3",
     "react-native": "0.86.2",
     "react-native-enriched-markdown": "^1.0.1",
     "react-native-gesture-handler": "~2.32.0",
@@ -59,6 +61,7 @@
     "remeda": "^2.40.0",
     "rrule-temporal": "^1.4.6",
     "serialize-error": "^13.0.1",
+    "ts-pattern": "^5.9.2",
     "tsafe": "^1.8.12",
     "type-fest": "^5.8.0",
     "zod": "^4.4.3"

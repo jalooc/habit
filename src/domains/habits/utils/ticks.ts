@@ -11,10 +11,18 @@ export const getLatestTick = (habitTicks: HabitTicks) => {
   return timestamp === undefined ? undefined : { ...habitTicks[timestamp], timestamp: Number(timestamp) }
 }
 
+export const getTick = (ticks: TicksStore, habitId: string, timestamp: number) =>
+  Object.hasOwn(ticks, habitId) && Object.hasOwn(ticks[habitId], String(timestamp)) ?
+    ticks[habitId][String(timestamp)] :
+    undefined
+
 export const getLatestTicks = (ticks: TicksStore) => mapValues(ticks, getLatestTick)
 
 export const getCompletions = (habitTicks: HabitTicks | undefined) =>
   listed(habitTicks).filter(tick => tick.type === 'completed')
+
+export const getLatestCompletion = (habitTicks: HabitTicks | undefined) =>
+  firstBy(getCompletions(habitTicks), [tick => tick.timestamp, 'desc'])
 
 export const withTickAdded = (ticks: TicksStore, habitId: string, timestamp: number, tick: HabitTicks[string]) =>
   ({ ...ticks, [habitId]: { ...ticks[habitId], [String(timestamp)]: tick }})

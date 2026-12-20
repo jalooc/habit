@@ -39,6 +39,7 @@ const styles = StyleSheet.create(theme => ({
     paddingVertical: theme.spacing.md,
     paddingHorizontal: theme.spacing['2xl'],
     alignItems: 'center',
+    justifyContent: 'center',
   },
   buttonSecondary: {
     backgroundColor: theme.colors.surface,

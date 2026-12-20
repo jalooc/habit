@@ -3,7 +3,7 @@ import dayjs, { Dayjs } from 'dayjs'
 import { objectFromEntries } from 'tsafe'
 import { RECURRENCE_TYPES, Weekday, WEEKDAYS } from 'src/domains/recurrence/utils/recurrence'
 
-import getOccurrence, { isRecurrenceTypeImplemented } from './getOccurrence'
+import getOccurrence, { getPreviousActiveHoursEnd, isRecurrenceTypeImplemented } from './getOccurrence'
 
 const MONDAY_DATE = '2026-07-06'
 
@@ -63,6 +63,27 @@ describe('isRecurrenceTypeImplemented', () => {
     } else {
       expect(askForOccurrence).toThrow('not implemented')
     }
+  })
+})
+
+describe('getPreviousActiveHoursEnd', () => {
+  const endBefore = (referenceDate: string, boundaries = dayBoundaries) =>
+    getPreviousActiveHoursEnd(dayjs(referenceDate), boundaries).format('YYYY-MM-DD HH:mm')
+
+  it('is the same day\'s end once it has passed, and the end itself at that moment', () => {
+    expect(endBefore('2026-07-06 22:00')).toBe('2026-07-06 20:00')
+    expect(endBefore('2026-07-06 20:00')).toBe('2026-07-06 20:00')
+  })
+
+  it('is the day before\'s end until the day\'s own comes', () => {
+    expect(endBefore('2026-07-06 07:00')).toBe('2026-07-05 20:00')
+  })
+
+  it('is the morning\'s end for a span crossing midnight', () => {
+    const overnight = { start: time(22, 0), end: time(6, 0) }
+
+    expect(endBefore('2026-07-06 12:00', overnight)).toBe('2026-07-06 06:00')
+    expect(endBefore('2026-07-06 03:00', overnight)).toBe('2026-07-05 06:00')
   })
 })
 

@@ -40,6 +40,12 @@ const IMPLEMENTED_RECURRENCE_TYPES = new Set<RecurrenceType>(['times-per-day', '
 
 export const isRecurrenceTypeImplemented = (type: RecurrenceType) => IMPLEMENTED_RECURRENCE_TYPES.has(type)
 
+export const getPreviousActiveHoursEnd = (referenceDate: Dayjs, dayBoundaries: DayBoundaries) => {
+  const sameDayEnd = atWallClock(referenceDate, dayBoundaries.end)
+
+  return sameDayEnd.isAfter(referenceDate) ? sameDayEnd.subtract(1, 'day') : sameDayEnd
+}
+
 export type OccurrenceSlot = {
   opensAt: Dayjs,
   dueAt: Dayjs,

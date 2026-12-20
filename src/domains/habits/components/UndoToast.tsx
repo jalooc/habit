@@ -7,7 +7,9 @@ import { FullWindowOverlay } from 'react-native-screens'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useAtomValue } from 'jotai'
 import { StyleSheet } from 'react-native-unistyles'
+import { match } from 'ts-pattern'
 import lastActionAtom, { type LastAction } from 'src/domains/habits/stores/lastAction'
+import { formatShortDateTime } from 'src/domains/habits/utils/dateTimeFormatters'
 import { undoLastAction, dismissLastAction } from 'src/domains/habits/utils/habitActions'
 
 const DISMISS_DELAY_MS = 5500
@@ -106,12 +108,20 @@ const Toast = ({ action }: ToastProps) => {
   )
 }
 
-const formatLabel = (action: LastAction) => ({
-  linked: `Added · ${action.habitName}`,
-  deleted: `Deleted · ${action.habitName}`,
-  completed: `Logged · ${action.habitName}`,
-  skipped: `Skipped · ${action.habitName}`,
-}[action.type])
+const formatLabel = (action: LastAction) => match(action)
+  .with({ type: 'linked' }, ({ habitName }) => `Added · ${habitName}`)
+  .with({ type: 'deleted' }, ({ habitName }) => `Deleted · ${habitName}`)
+  .with({ type: 'completed' }, ({ habitName }) => `Logged · ${habitName}`)
+  .with({ type: 'skipped' }, ({ habitName }) => `Skipped · ${habitName}`)
+  .with({ type: 'backfilled' }, ({ added }) => {
+    const when = formatShortDateTime(added.timestamp)
+    const ticked = Object.keys(added.tick.turns).length
+
+    return ticked > 0 ? `Added · ${when} · ${ticked} ${ticked === 1 ? 'rotation' : 'rotations'} ticked` : `Added · ${when}`
+  })
+  .with({ type: 'changed' }, ({ added }) => `Changed · ${formatShortDateTime(added.timestamp)}`)
+  .with({ type: 'removed' }, ({ removed }) => `Removed · ${formatShortDateTime(removed.timestamp)}`)
+  .exhaustive()
 
 const styles = StyleSheet.create(theme => ({
   overlayRoot: {

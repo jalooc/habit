@@ -1,9 +1,10 @@
 import { atom, getDefaultStore } from 'jotai'
+import { match, P } from 'ts-pattern'
 import groupsAtom, { withHabitLinked, withHabitUnlinked } from 'src/domains/habits/stores/groups'
 import habitsAtom from 'src/domains/habits/stores/habits'
 import lastActionAtom from 'src/domains/habits/stores/lastAction'
 import ticksAtom from 'src/domains/habits/stores/ticks'
-import { withTickAdded, withTickRemoved } from 'src/domains/habits/utils/ticks'
+import { getTick, withTickAdded, withTickRemoved } from 'src/domains/habits/utils/ticks'
 
 const store = getDefaultStore()
 
@@ -12,6 +13,56 @@ const actionHabitAtom = atom(null, (get, set, habitId: string, type: 'completed'
 
   set(lastActionAtom, { habitId, habitName: get(habitsAtom)[habitId].name, groupId, type, at: now })
   set(ticksAtom, ticks => withTickAdded(ticks, habitId, now, { type, turns: { [groupId]: true }}))
+})
+
+// The caller picks the turns: it's the one that knows which were unserved at `completedAt`.
+const addPastCompletionAtom = atom(null, (get, set, habitId: string, completedAt: number, turnGroupIds: string[]) => {
+  const tick = { type: 'completed' as const, turns: Object.fromEntries(turnGroupIds.map(groupId => [groupId, true as const])) }
+
+  set(lastActionAtom, {
+    type: 'backfilled',
+    habitId,
+    habitName: get(habitsAtom)[habitId].name,
+    added: { timestamp: completedAt, tick },
+    at: Date.now(),
+  })
+  set(ticksAtom, ticks => withTickAdded(ticks, habitId, completedAt, tick))
+})
+
+// Keeps its turns: a change corrects when it was done, not what it counted for.
+const changeCompletionAtom = atom(null, (get, set, habitId: string, completedAt: number, movedTo: number) => {
+  const tick = getTick(get(ticksAtom), habitId, completedAt)
+  if (!tick) {
+    console.error('changeCompletion called for a completion that is not on the log')
+    return
+  }
+
+  set(lastActionAtom, {
+    type: 'changed',
+    habitId,
+    habitName: get(habitsAtom)[habitId].name,
+    added: { timestamp: movedTo, tick },
+    removed: { timestamp: completedAt, tick },
+    at: Date.now(),
+  })
+  set(ticksAtom, ticks => withTickAdded(withTickRemoved(ticks, habitId, completedAt), habitId, movedTo, tick))
+})
+
+const removeCompletionAtom = atom(null, (get, set, habitId: string, completedAt: number) => {
+  const tick = getTick(get(ticksAtom), habitId, completedAt)
+  if (!tick) {
+    console.error('removeCompletion called for a completion that is not on the log')
+    return
+  }
+
+  set(lastActionAtom, {
+    type: 'removed',
+    habitId,
+    habitName: get(habitsAtom)[habitId].name,
+    removed: { timestamp: completedAt, tick },
+    at: Date.now(),
+  })
+  set(ticksAtom, ticks => withTickRemoved(ticks, habitId, completedAt))
 })
 
 const linkHabitAtom = atom(null, (get, set, habitId: string, groupId: string) => {
@@ -43,23 +94,44 @@ const undoLastActionAtom = atom(null, (get, set) => {
     return
   }
 
-  if (action.type === 'linked') {
-    set(groupsAtom, groups => withHabitUnlinked(groups, action.groupId, action.habitId))
-  } else if (action.type === 'deleted') {
-    set(habitsAtom, habits => ({ ...habits, [action.habitId]: action.habit }))
-    set(groupsAtom, groups => action.groupIds.reduce(
-      (restored, groupId) => withHabitLinked(restored, groupId, action.habitId),
-      groups,
-    ))
-  } else {
-    set(ticksAtom, ticks => withTickRemoved(ticks, action.habitId, action.at))
-  }
+  match(action)
+    .with({ type: 'linked' }, ({ habitId, groupId }) =>
+      void set(groupsAtom, groups => withHabitUnlinked(groups, groupId, habitId)))
+    .with({ type: 'deleted' }, ({ habitId, habit, groupIds }) => {
+      set(habitsAtom, habits => ({ ...habits, [habitId]: habit }))
+      set(groupsAtom, groups => groupIds.reduce(
+        (restored, groupId) => withHabitLinked(restored, groupId, habitId),
+        groups,
+      ))
+    })
+    .with({ type: P.union('completed', 'skipped') }, ({ habitId, at }) =>
+      void set(ticksAtom, ticks => withTickRemoved(ticks, habitId, at)))
+    .with({ type: 'backfilled' }, ({ habitId, added }) =>
+      void set(ticksAtom, ticks => withTickRemoved(ticks, habitId, added.timestamp)))
+    .with({ type: 'changed' }, ({ habitId, added, removed }) => void set(ticksAtom, ticks => withTickAdded(
+      withTickRemoved(ticks, habitId, added.timestamp),
+      habitId,
+      removed.timestamp,
+      removed.tick,
+    )))
+    .with({ type: 'removed' }, ({ habitId, removed }) =>
+      void set(ticksAtom, ticks => withTickAdded(ticks, habitId, removed.timestamp, removed.tick)))
+    .exhaustive()
 
   set(lastActionAtom, undefined)
 })
 
 export const actionHabit = (habitId: string, type: 'completed' | 'skipped', groupId: string) =>
   void store.set(actionHabitAtom, habitId, type, groupId)
+
+export const addPastCompletion = (habitId: string, completedAt: number, turnGroupIds: string[]) =>
+  void store.set(addPastCompletionAtom, habitId, completedAt, turnGroupIds)
+
+export const changeCompletion = (habitId: string, completedAt: number, movedTo: number) =>
+  void store.set(changeCompletionAtom, habitId, completedAt, movedTo)
+
+export const removeCompletion = (habitId: string, completedAt: number) =>
+  void store.set(removeCompletionAtom, habitId, completedAt)
 
 export const linkHabit = (habitId: string, groupId: string) => void store.set(linkHabitAtom, habitId, groupId)
 

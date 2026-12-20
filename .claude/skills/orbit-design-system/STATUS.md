@@ -17,7 +17,7 @@ Update this file whenever a DS feature lands or a new gap is identified.
   long-press charges with a dim and opens the reader on hold-elapsed), undo toast.
 - **Habit reader sheet** — formSheet with markdown note, image strip + viewer; Edit flips the same sheet
   into the editor (`habits/components/HabitEditor`) — no stacked sheets. A collapsible **rotations section**
-  (`screens/Habit/RotationsSection`) lists every rotation the habit lives in: "In _Core_ rotation" (single)
+  (`screens/Habit/HabitReader/RotationsSection`) lists every rotation the habit lives in: "In _Core_ rotation" (single)
   or "In _2_ rotations" (multi, count in coral), each row an `OrbitMini` slot badge (the habit's standing
   lit) + `cadence · place` ("up next of 6" with "up next" coral / "3rd of 4"). Tapping a row opens that Group (a `card`
   push from within the sheet — sanctioned, not a stacked sheet): if the Group is already below in the stack
@@ -32,6 +32,16 @@ Update this file whenever a DS feature lands or a new gap is identified.
   Edit sheet's "Delete habit" confirms, removes the habit from every rotation and can be undone from the toast.
   Reanimated layout + fade animations smooth the expand/manage switches and the `fitToContents` sheet grows
   to follow.
+- **Past completions** (`screens/Habit`: `LastDoneCapsule`, `AddPastCompletion`, `ChangeLastCompletion`,
+  `CompletionForm/`) — the sheet's top-left "Last done" capsule (date · time ›, hairline border, no fill) with a
+  **+** beside it. Both flip the same sheet into a bottom-pinned form: Today / Yesterday / Older… chips (Older… opens
+  the native `@expo/ui` picker: inline in the sheet on iOS, date then time dialogs on Android), a 00–24 time slider in
+  5-minute steps (hatched after now, active hours outside the window greyed, eligible turns shaded coral-soft), and
+  for an added completion a "Counts as a turn of" checklist of the rotations whose current or most recently due turn
+  it falls in, unserved (all checked by default; Add stays disabled with none checked, "Tick at least one" in the
+  header; a note in place of the rows when there are none; only the list scrolls, with edge fades). Change last done
+  adds "Remove this completion" (native alert). Toasts: "Added · Today · 07:15 · 1 rotation ticked" / "Changed · …" /
+  "Removed · …".
 - **Habit search** (`habits/screens/Search`) — opened only from the round search button left of `DEV` on Home.
   A `slide_from_bottom` stack screen, not a `fullScreenModal`: on iOS a card can't sit above a modal. Pill field
   (accent border while focused), Fuse.js over habit names only (matched letters set in `accentText`), one card per habit with a line per rotation
@@ -82,7 +92,8 @@ Update this file whenever a DS feature lands or a new gap is identified.
 - **Paused rotations** (banner, dimmed list cards, ring-on-hold) — no pause concept in the data model.
 - **Onboarding** (3-page intro with ring/cadence/queue illustrations).
 - **Whisper / "a note for next time"** (`whisper.jsx`) — per-habit transient note that surfaces on next turn.
-- **Edit the time of a tick** (`edit-time.jsx`) — retro-dating a tick; the tick log it needed exists now.
+- **Edit the time of a tick** (`edit-time.jsx`) — partly shipped as past completions (see Implemented); the
+  editable toast, hero label and day-scoped log sheet remain.
 - **Notification action buttons** (Mark done / Snooze 1h / Skip on the notification itself).
 - **Today swipe-card variant** (`today-list.jsx`) — the right-swipe-to-log row shipped on Home (see
   Implemented); the left-swipe "postpone" was dropped (no postpone concept in the data model).

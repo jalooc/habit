@@ -11,8 +11,17 @@ import lastActionAtom from 'src/domains/habits/stores/lastAction'
 import { deleteImageFiles } from 'src/domains/habits/utils/habitImages'
 import ticksAtom from 'src/domains/habits/stores/ticks'
 import { groupsWithLastServedAtAtom } from 'src/domains/habits/utils/lastServedAt'
-import { getLatestTick } from 'src/domains/habits/utils/ticks'
-import { actionHabit, deleteHabit, dismissLastAction, linkHabit, undoLastAction } from './habitActions'
+import { getLatestCompletion, getLatestTick } from 'src/domains/habits/utils/ticks'
+import {
+  actionHabit,
+  addPastCompletion,
+  changeCompletion,
+  deleteHabit,
+  dismissLastAction,
+  linkHabit,
+  removeCompletion,
+  undoLastAction,
+} from './habitActions'
 
 const SHARED_HABIT = 'habit-shared'
 const FAST_ROTATION = 'group-fast'
@@ -226,5 +235,78 @@ describe('linkHabit', () => {
 
     expect(store.get(groupsAtom)[FAST_ROTATION].habits).not.toHaveProperty(UNLINKED)
     expect(store.get(habitsAtom)[UNLINKED]).toEqual({ name: 'New habit' })
+  })
+})
+
+describe('past completions', () => {
+  const PAST = SERVED_YESTERDAY + 3_600_000
+  const sharedTicks = () => store.get(ticksAtom)[SHARED_HABIT]
+  const latestCompletion = () => getLatestCompletion(sharedTicks())?.timestamp
+
+  it('records a completion at the time given, taking only the turns named', () => {
+    addPastCompletion(SHARED_HABIT, PAST, [SLOW_ROTATION])
+
+    expect(latestCompletion()).toBe(PAST)
+    expect(lastServedAt(SLOW_ROTATION)).toBe(PAST)
+    expect(lastServedAt(FAST_ROTATION)).toBe(SERVED_YESTERDAY)
+  })
+
+  it('goes on record taking no turn when none is named', () => {
+    addPastCompletion(SHARED_HABIT, PAST, [])
+
+    expect(sharedTicks()[PAST]).toEqual({ type: 'completed', turns: {}})
+    expect(lastServedAt(FAST_ROTATION)).toBe(SERVED_YESTERDAY)
+  })
+
+  it('undoes by taking the completion back out', () => {
+    addPastCompletion(SHARED_HABIT, PAST, [SLOW_ROTATION])
+    undoLastAction()
+
+    expect(sharedTicks()).toEqual(sharedHabitTicks)
+    expect(lastServedAt(SLOW_ROTATION)).toBeNull()
+  })
+
+  it('moves a completion with the turns it took, and the undo moves it back', () => {
+    addPastCompletion(SHARED_HABIT, PAST, [SLOW_ROTATION])
+    changeCompletion(SHARED_HABIT, PAST, PAST - 60_000)
+
+    expect(sharedTicks()).toEqual({
+      ...sharedHabitTicks,
+      [PAST - 60_000]: { type: 'completed', turns: { [SLOW_ROTATION]: true }},
+    })
+    expect(lastServedAt(SLOW_ROTATION)).toBe(PAST - 60_000)
+
+    undoLastAction()
+
+    expect(sharedTicks()).toEqual({ ...sharedHabitTicks, [PAST]: { type: 'completed', turns: { [SLOW_ROTATION]: true }}})
+  })
+
+  it('leaves a rotation served by something later where it is', () => {
+    addPastCompletion(SHARED_HABIT, PAST, [SLOW_ROTATION])
+    addPastCompletion(SHARED_HABIT, PAST + 60_000, [SLOW_ROTATION])
+    changeCompletion(SHARED_HABIT, PAST, PAST - 60_000)
+
+    expect(lastServedAt(SLOW_ROTATION)).toBe(PAST + 60_000)
+  })
+
+  it('removes a completion, handing its rotations back to whatever served them before, and the undo restores it', () => {
+    addPastCompletion(SHARED_HABIT, PAST, [FAST_ROTATION])
+    removeCompletion(SHARED_HABIT, PAST)
+
+    expect(latestCompletion()).toBe(SERVED_YESTERDAY)
+    expect(lastServedAt(FAST_ROTATION)).toBe(SERVED_YESTERDAY)
+
+    undoLastAction()
+
+    expect(sharedTicks()[PAST]).toEqual({ type: 'completed', turns: { [FAST_ROTATION]: true }})
+    expect(lastServedAt(FAST_ROTATION)).toBe(PAST)
+  })
+
+  it('changes nothing for a completion no longer on the log', () => {
+    vi.spyOn(console, 'error').mockImplementationOnce(() => undefined)
+    removeCompletion(SHARED_HABIT, PAST)
+
+    expect(sharedTicks()).toEqual(sharedHabitTicks)
+    expect(store.get(lastActionAtom)).toBeUndefined()
   })
 })

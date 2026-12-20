@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getCompletions, getLatestTick, getLatestTicks, withTickAdded, withTickRemoved } from './ticks'
+import { getCompletions, getLatestCompletion, getLatestTick, getLatestTicks, withTickAdded, withTickRemoved } from './ticks'
 
 const HABIT = 'habit-stretch'
 const IN_CORE = { 'group-core': true } as const
@@ -21,6 +21,10 @@ describe('reading a habit\'s ticks', () => {
     expect(getCompletions(ticks[HABIT]).map(tick => tick.timestamp).sort()).toEqual([1000, 2000])
   })
 
+  it('finds the latest completion behind a later skip', () => {
+    expect(getLatestCompletion(ticks[HABIT])?.timestamp).toBe(2000)
+  })
+
   it('takes the latest tick of every habit', () => {
     expect(getLatestTicks({ ...ticks, 'habit-other': {}})).toEqual({
       [HABIT]: { timestamp: 3000, type: 'skipped', turns: IN_CORE },
@@ -31,6 +35,7 @@ describe('reading a habit\'s ticks', () => {
   it('has nothing to report for a habit never ticked', () => {
     expect(getLatestTick({})).toBeUndefined()
     expect(getCompletions(undefined)).toEqual([])
+    expect(getLatestCompletion({ 1000: { type: 'skipped', turns: IN_CORE }})).toBeUndefined()
   })
 })
 

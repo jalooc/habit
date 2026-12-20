@@ -1,0 +1,1 @@
+export const SHEET_MAX_HEIGHT_FRACTION = 0.85
