@@ -1,6 +1,7 @@
 import { Recurrence } from 'src/domains/recurrence/utils/recurrence'
 import getOccurrence from 'src/domains/recurrence/utils/getOccurrence'
 import hasCompletedSinceTurnOpened from 'src/domains/habits/utils/hasCompletedSinceTurnOpened'
+import getCurrentTurn from 'src/domains/habits/utils/getCurrentTurn'
 import { Dayjs } from 'dayjs'
 
 type Params = {
@@ -14,7 +15,7 @@ const isGroupDue = ({ recurrence, lastServedAt, now, dayBoundaries }: Params): b
   if (!recurrence) return false
 
   if (recurrence.type === 'every-x-days') {
-    const turn = getOccurrence.currentSlot(recurrence, now, dayBoundaries, lastServedAt)
+    const turn = getCurrentTurn({ recurrence, lastServedAt, now, dayBoundaries })
     if (!turn) return lastServedAt === null
 
     return !hasCompletedSinceTurnOpened(turn, lastServedAt)

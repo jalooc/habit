@@ -221,4 +221,11 @@ describe('isGroupDue', () => {
       now: '2026-07-09 15:00',
     })).toBe(true)
   })
+
+  it('stays behind on every-x-days outside active hours', () => {
+    const behind = (now: string) => isDue({ recurrence: everyXDays(2), lastCompleted: `${MONDAY_DATE} 10:30`, now })
+
+    expect(behind('2026-07-09 22:00')).toBe(true)
+    expect(behind('2026-07-10 07:00')).toBe(true)
+  })
 })
