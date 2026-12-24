@@ -8,7 +8,7 @@ import { Dayjs } from 'dayjs'
 import { isTruthy } from 'remeda'
 
 import everyXDays from './everyXDays'
-import { readSlotSequence } from './slotSequence'
+import { readSlotSequence, SlotSequence } from './slotSequence'
 import timesPerDay from './timesPerDay'
 
 /*
@@ -16,8 +16,9 @@ import timesPerDay from './timesPerDay'
 
   - An *occurrence* is an **instant**: the moment the recurrence fires. `next`/`previous` return
     occurrences.
-  - A *slot* is the **interval** that instant sits in: one of the `value` equal parts the active
-    span is divided into. `currentSlot` returns one as `{ opensAt, dueAt, closesAt }`.
+  - A *slot* is the **interval** that instant governs: for `times-per-day` one of the `value`
+    equal parts an active span is divided into, for `every-x-days` the stretch from one due moment
+    to the next. `currentSlot` returns one as `{ opensAt, dueAt, closesAt }`.
 
   They map one to one: every slot has exactly one occurrence, its `dueAt`, and `next`/`previous`
   are just "the `dueAt` of the slot after / at-or-before this moment" — which is how they are
@@ -25,8 +26,8 @@ import timesPerDay from './timesPerDay'
   three ways. Both words are needed because "when does it fire" and "which stretch of time does
   that firing govern" are different questions.
 
-  `times-per-day` is calendar-anchored and ignores `lastServedAt`. Interval types (`every-x-days`,
-  …) anchor slots on rotation service history instead.
+  `times-per-day` is calendar-anchored and ignores `lastServedAt`. `every-x-days` is
+  completion-anchored (`isCompletionAnchored`): its slots follow the rotation's last service.
 */
 
 export const getPreviousActiveHoursEnd = (referenceDate: Dayjs, dayBoundaries: DayBoundaries) => {
@@ -62,13 +63,12 @@ const validateRecurrence = (
 }
 
 const drivers = {
-  'times-per-day': (recurrence, dayBoundaries) => readSlotSequence(timesPerDay(recurrence, dayBoundaries)),
-  'every-x-days': everyXDays,
-} satisfies Partial<Record<RecurrenceType, (
-  recurrence: Recurrence,
-  dayBoundaries: DayBoundaries,
-  lastServedAt: number | null,
-) => ReturnType<typeof readSlotSequence>>>
+  'times-per-day': { isCompletionAnchored: false, slotSequence: timesPerDay },
+  'every-x-days': { isCompletionAnchored: true, slotSequence: everyXDays },
+} satisfies Partial<Record<RecurrenceType, {
+  isCompletionAnchored: boolean,
+  slotSequence: (recurrence: Recurrence, dayBoundaries: DayBoundaries, lastServedAt: number | null) => SlotSequence,
+}>>
 
 export type ImplementedRecurrenceType = keyof typeof drivers
 
@@ -82,6 +82,9 @@ export const isRecurrenceTypeImplemented = (type: RecurrenceType): type is Imple
 export const isRecurrenceImplemented = (recurrence: Recurrence): recurrence is ImplementedRecurrence =>
   isRecurrenceTypeImplemented(recurrence.type)
 
+export const isCompletionAnchored = (recurrence: ImplementedRecurrence) =>
+  drivers[recurrence.type].isCompletionAnchored
+
 const driverFor = (
   recurrence: ImplementedRecurrence,
   dayBoundaries: DayBoundaries,
@@ -93,7 +96,7 @@ const driverFor = (
     throw new TypeError(`lastServedAt is required for ${recurrence.type}.`)
   }
 
-  return drivers[recurrence.type](recurrence, dayBoundaries, lastServedAt ?? null)
+  return readSlotSequence(drivers[recurrence.type].slotSequence(recurrence, dayBoundaries, lastServedAt ?? null))
 }
 
 type Reading<Result> = {
@@ -115,8 +118,28 @@ const reading = <Result>(read: Read<Result>): Reading<Result> => (
   lastServedAt?: number | null,
 ) => read(driverFor(recurrence, dayBoundaries, lastServedAt), referenceDate)
 
+type OccurrencesAfter = {
+  (recurrence: TimesPerDayRecurrence, referenceDate: Dayjs, dayBoundaries: DayBoundaries, limit: number): Dayjs[],
+  (
+    recurrence: ImplementedRecurrence,
+    referenceDate: Dayjs,
+    dayBoundaries: DayBoundaries,
+    limit: number,
+    lastServedAt: number | null,
+  ): Dayjs[],
+}
+
+const occurrencesAfter: OccurrencesAfter = (
+  recurrence: ImplementedRecurrence,
+  referenceDate: Dayjs,
+  dayBoundaries: DayBoundaries,
+  limit: number,
+  lastServedAt?: number | null,
+) => driverFor(recurrence, dayBoundaries, lastServedAt).occurrencesAfter(referenceDate, limit)
+
 export default {
   next: reading((driver, referenceDate) => driver.next(referenceDate)),
   previous: reading((driver, referenceDate) => driver.previous(referenceDate)),
   currentSlot: reading((driver, referenceDate) => driver.currentSlot(referenceDate)),
+  occurrencesAfter,
 }

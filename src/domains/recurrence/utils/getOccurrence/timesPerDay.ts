@@ -3,7 +3,7 @@ import { range } from 'remeda'
 import { ActiveSpan, createActiveSpans, DayBoundaries } from 'src/domains/recurrence/utils/activeSpans'
 import { Recurrence } from 'src/domains/recurrence/utils/recurrence'
 
-import { SlotSequence } from './slotSequence'
+import { SlotSequence, withSearchedOccurrences } from './slotSequence'
 
 const timesPerDay = (recurrence: Recurrence, dayBoundaries: DayBoundaries): SlotSequence => {
   const slotCount = recurrence.value
@@ -22,7 +22,7 @@ const timesPerDay = (recurrence: Recurrence, dayBoundaries: DayBoundaries): Slot
     closesAt: dayjs(edgeAt(span, 2 * index + 2)),
   })
 
-  return {
+  return withSearchedOccurrences({
     lastSlotOpeningAtOrBefore: instant => {
       const span = spans.lastSpanOpeningAtOrBefore(instant)
       if (!span) return undefined
@@ -38,7 +38,7 @@ const timesPerDay = (recurrence: Recurrence, dayBoundaries: DayBoundaries): Slot
       const following = spans.firstSpanOpeningAfter(instant)
       return following && slotAt(following, 0)
     },
-  }
+  })
 }
 
 export default timesPerDay

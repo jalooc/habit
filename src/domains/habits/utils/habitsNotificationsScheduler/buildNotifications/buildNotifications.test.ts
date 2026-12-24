@@ -239,7 +239,7 @@ describe('buildNotifications', () => {
     expect(new Set(notifications.map(notification => notification.title))).toEqual(new Set(['group 0', 'group 1']))
   })
 
-  it('projects every-x-days reminders from on-time completions', () => {
+  it('reminds of a never-served every-x-days rotation at every opening', () => {
     vi.setSystemTime(new Date('2026-07-06T06:00:00'))
     const groups = {
       'group-0': {
@@ -257,8 +257,31 @@ describe('buildNotifications', () => {
 
     expect(dates).toEqual([
       '2026-07-06 08:00',
+      '2026-07-07 08:00',
       '2026-07-08 08:00',
-      '2026-07-10 08:00',
+    ])
+  })
+
+  it('steps every-x-days reminders from the rotation\'s last service', () => {
+    vi.setSystemTime(new Date('2026-07-06T11:00:00'))
+    const groups = {
+      'group-0': {
+        name: 'every two days',
+        habits: { 'habit-0': true as const },
+        recurrence: everyXDays(2),
+        lastServedAt: dayjs('2026-07-06 10:30').valueOf(),
+      },
+    } satisfies Groups
+    const habits = { 'habit-0': { name: 'habit 0' }}
+
+    const dates = buildNotifications(groups, habits, {}, dayBoundaries)
+      .slice(0, 3)
+      .map(notification => dayjs(notification.date).format('YYYY-MM-DD HH:mm'))
+
+    expect(dates).toEqual([
+      '2026-07-08 10:30',
+      '2026-07-10 10:30',
+      '2026-07-12 10:30',
     ])
   })
 })

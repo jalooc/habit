@@ -1,6 +1,6 @@
 import { Dayjs } from 'dayjs'
 
-import getOccurrence, { ImplementedRecurrence } from 'src/domains/recurrence/utils/getOccurrence'
+import getOccurrence, { ImplementedRecurrence, isCompletionAnchored } from 'src/domains/recurrence/utils/getOccurrence'
 import hasCompletedSinceTurnOpened from 'src/domains/habits/utils/hasCompletedSinceTurnOpened'
 
 type Params = {
@@ -11,7 +11,7 @@ type Params = {
 }
 
 const nextTurnDueAt = ({ recurrence, lastServedAt, now, dayBoundaries }: Params): Dayjs | undefined => {
-  if (recurrence.type === 'times-per-day') {
+  if (!isCompletionAnchored(recurrence)) {
     const currentTurn = getOccurrence.currentSlot(recurrence, now, dayBoundaries, lastServedAt)
     const isCurrentTurnServed = currentTurn && hasCompletedSinceTurnOpened(currentTurn, lastServedAt)
 

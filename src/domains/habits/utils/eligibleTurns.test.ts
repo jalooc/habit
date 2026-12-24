@@ -58,7 +58,7 @@ describe('every-x-days', () => {
       lastServedAt: dayjs('2026-11-16 10:00').valueOf(),
     })
 
-    const now = dayjs('2026-11-22 12:00')
+    const now = dayjs('2026-11-24 12:00')
     const [turn, ...rest] = eligibleTurns({ habitId: HABIT, groups, now, dayBoundaries })
 
     expect(rest).toEqual([])
@@ -66,19 +66,28 @@ describe('every-x-days', () => {
     expect(hasCompletedSinceTurnOpened(turn, turn.opensAt.valueOf())).toBe(true)
   })
 
-  it('offers the turn still open once active hours are over, not the one already served', () => {
+  it('offers the turn that came due last, from its due moment until the next, outside active hours too', () => {
     const groups = rotation({
       recurrence: { type: 'every-x-days', value: 2 },
       lastServedAt: dayjs('2026-11-16 10:00').valueOf(),
     })
 
-    expect(turnsAt('2026-11-19 15:00', groups)).toEqual([['2026-11-19 10:00', '2026-11-21 10:00']])
-    expect(turnsAt('2026-11-19 22:00', groups)).toEqual([['2026-11-19 10:00', '2026-11-21 10:00']])
+    expect(turnsAt('2026-11-19 15:00', groups)).toEqual([['2026-11-18 10:00', '2026-11-20 10:00']])
+    expect(turnsAt('2026-11-19 22:00', groups)).toEqual([['2026-11-18 10:00', '2026-11-20 10:00']])
+  })
+
+  it('offers no turn before the first due moment after a service', () => {
+    const groups = rotation({
+      recurrence: { type: 'every-x-days', value: 2 },
+      lastServedAt: dayjs('2026-11-16 10:00').valueOf(),
+    })
+
+    expect(turnsAt('2026-11-18 09:00', groups)).toEqual([])
   })
 
   it('offers a never-served rotation\'s turn before active hours begin', () => {
     expect(turnsAt('2026-11-20 07:00', rotation({ recurrence: { type: 'every-x-days', value: 2 }})))
-      .toEqual([['2026-11-18 08:00', '2026-11-20 08:00']])
+      .toEqual([['2026-11-19 08:00', '2026-11-20 08:00']])
   })
 })
 

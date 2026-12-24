@@ -202,15 +202,15 @@ describe('isGroupDue', () => {
     })).toBe(false)
   })
 
-  it('stays served when every-x-days was completed ahead of its due moment', () => {
-    expect(isDue({
-      recurrence: everyXDays(2),
-      lastCompleted: `${MONDAY_DATE} 09:30`,
-      now: '2026-07-08 10:00',
-    })).toBe(false)
+  it('stays served until every-x-days comes due value days after the last service', () => {
+    const served = (now: string) => !isDue({ recurrence: everyXDays(2), lastCompleted: `${MONDAY_DATE} 09:30`, now })
+
+    expect(served('2026-07-08 09:29')).toBe(true)
+    expect(served('2026-07-08 09:30')).toBe(false)
+    expect(served('2026-07-08 10:00')).toBe(false)
   })
 
-  it('comes due again once a new every-x-days obligation opens after the previous slot closes', () => {
+  it('stays behind on every-x-days through missed due moments', () => {
     expect(isDue({
       recurrence: everyXDays(2),
       lastCompleted: `${MONDAY_DATE} 10:30`,
@@ -218,7 +218,7 @@ describe('isGroupDue', () => {
     })).toBe(true)
   })
 
-  it('is behind after the served slot closes even before the next due moment', () => {
+  it('stays behind on every-x-days between one missed due moment and the next', () => {
     expect(isDue({
       recurrence: everyXDays(2),
       lastCompleted: `${MONDAY_DATE} 10:30`,

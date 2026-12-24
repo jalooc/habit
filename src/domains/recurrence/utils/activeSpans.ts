@@ -3,7 +3,7 @@ import { find, map, pipe, range } from 'remeda'
 import { Recurrence, WEEKDAYS } from 'src/domains/recurrence/utils/recurrence'
 
 // Validation leaves an enabled weekday in every week, and a DST night can empty one span.
-const SEARCH_HORIZON_IN_DAYS = 15
+export const SEARCH_HORIZON_IN_DAYS = 15
 
 const MINUTES_PER_DAY = 24 * 60
 
@@ -86,4 +86,6 @@ export const createActiveSpans = (dayBoundaries: DayBoundaries, specificDays?: R
   }
 }
 
-export type ActiveSpan = NonNullable<ReturnType<ReturnType<typeof createActiveSpans>['spanOpeningOn']>>
+export type ActiveSpans = ReturnType<typeof createActiveSpans>
+
+export type ActiveSpan = NonNullable<ReturnType<ActiveSpans['spanOpeningOn']>>

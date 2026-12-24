@@ -3,7 +3,11 @@ import dayjs, { Dayjs } from 'dayjs'
 import { objectFromEntries } from 'tsafe'
 import { Recurrence, RECURRENCE_TYPES, Weekday, WEEKDAYS } from 'src/domains/recurrence/utils/recurrence'
 
-import getOccurrence, { getPreviousActiveHoursEnd, isRecurrenceTypeImplemented } from './getOccurrence'
+import getOccurrence, {
+  getPreviousActiveHoursEnd,
+  isCompletionAnchored,
+  isRecurrenceTypeImplemented,
+} from './getOccurrence'
 
 const MONDAY_DATE = '2026-07-06'
 
@@ -542,28 +546,25 @@ describe('previous occurrence', () => {
 
 describe('every-x-days', () => {
   const NEVER_SERVED = null
+  const overnight = { start: time(22, 0), end: time(6, 0) }
+
+  const servedAt = (instant: string) => dayjs(instant).valueOf()
+
+  const format = (occurrence: Dayjs | undefined) => occurrence?.format('YYYY-MM-DD HH:mm')
 
   const nextEvery = (
     recurrence: ReturnType<typeof everyXDays>,
     referenceDate: string,
     lastServedAt: number | null = NEVER_SERVED,
     boundaries = dayBoundaries,
-  ) => {
-    const occurrence = getOccurrence.next(recurrence, dayjs(referenceDate), boundaries, lastServedAt)
-    if (!occurrence) throw new Error('Expected an occurrence')
-    return occurrence.format('YYYY-MM-DD HH:mm')
-  }
+  ) => format(getOccurrence.next(recurrence, dayjs(referenceDate), boundaries, lastServedAt))
 
   const previousEvery = (
     recurrence: ReturnType<typeof everyXDays>,
     referenceDate: string,
     lastServedAt: number | null = NEVER_SERVED,
     boundaries = dayBoundaries,
-  ) => {
-    const occurrence = getOccurrence.previous(recurrence, dayjs(referenceDate), boundaries, lastServedAt)
-    if (!occurrence) throw new Error('Expected an occurrence')
-    return occurrence.format('YYYY-MM-DD HH:mm')
-  }
+  ) => format(getOccurrence.previous(recurrence, dayjs(referenceDate), boundaries, lastServedAt))
 
   const currentSlotEvery = (
     recurrence: ReturnType<typeof everyXDays>,
@@ -576,79 +577,173 @@ describe('every-x-days', () => {
     return [slot.opensAt, slot.dueAt, slot.closesAt].map(date => date.format('YYYY-MM-DD HH:mm')).join(' → ')
   }
 
-  describe('next occurrence', () => {
-    it('is due immediately at the start of active hours when nothing has been served', () => {
+  describe('never served', () => {
+    it('is due at every enabled span\'s opening', () => {
       expect(nextEvery(everyXDays(2), `${MONDAY_DATE} 06:00`)).toBe(`${MONDAY_DATE} 08:00`)
+      expect(previousEvery(everyXDays(2), `${MONDAY_DATE} 15:00`)).toBe(`${MONDAY_DATE} 08:00`)
+      expect(nextEvery(everyXDays(2), `${MONDAY_DATE} 15:00`)).toBe('2026-07-07 08:00')
+    })
+
+    it('runs each slot from one opening to the next', () => {
+      expect(currentSlotEvery(everyXDays(2), `${MONDAY_DATE} 09:00`))
+        .toBe(`${MONDAY_DATE} 08:00 → ${MONDAY_DATE} 08:00 → 2026-07-07 08:00`)
+    })
+
+    it('is owed the turn from the last opening outside active hours too', () => {
+      expect(currentSlotEvery(everyXDays(2), `${MONDAY_DATE} 06:00`))
+        .toBe(`2026-07-05 08:00 → 2026-07-05 08:00 → ${MONDAY_DATE} 08:00`)
+      expect(currentSlotEvery(everyXDays(2), '2026-07-07 20:01'))
+        .toBe('2026-07-07 08:00 → 2026-07-07 08:00 → 2026-07-08 08:00')
+    })
+
+    it('reaches back to the last enabled day', () => {
+      expect(currentSlotEvery(everyXDays(1, days('th')), `${MONDAY_DATE} 12:00`))
+        .toBe('2026-07-02 08:00 → 2026-07-02 08:00 → 2026-07-09 08:00')
     })
 
     it('waits for the next opening from minutes after overnight active hours close', () => {
-      const overnight = { start: time(22, 0), end: time(6, 0) }
       expect(nextEvery(everyXDays(2), `${MONDAY_DATE} 06:03`, NEVER_SERVED, overnight)).toBe(`${MONDAY_DATE} 22:00`)
-      expect(getOccurrence.previous(everyXDays(2), dayjs(`${MONDAY_DATE} 06:03`), overnight, NEVER_SERVED))
-        .toBeUndefined()
-    })
-
-    it('preserves the anchor time of day after a completion', () => {
-      const lastServedAt = dayjs(`${MONDAY_DATE} 10:30`).valueOf()
-      expect(nextEvery(everyXDays(2), `${MONDAY_DATE} 11:00`, lastServedAt)).toBe('2026-07-08 10:30')
-    })
-
-    it('steps forward across missed cycles', () => {
-      const lastServedAt = dayjs(`${MONDAY_DATE} 10:30`).valueOf()
-      expect(nextEvery(everyXDays(2), '2026-07-12 11:00', lastServedAt)).toBe('2026-07-14 10:30')
-    })
-
-    it('snaps the day forward while keeping the time of day', () => {
-      const lastServedAt = dayjs(`${MONDAY_DATE} 10:30`).valueOf()
-      expect(nextEvery(everyXDays(2), `${MONDAY_DATE} 11:00`, lastServedAt, dayBoundaries))
-        .toBe('2026-07-08 10:30')
-      expect(nextEvery(
-        everyXDays(2, days('mo', 'we', 'fr')),
-        `${MONDAY_DATE} 11:00`,
-        lastServedAt,
-      )).toBe('2026-07-08 10:30')
+      expect(previousEvery(everyXDays(2), `${MONDAY_DATE} 06:03`, NEVER_SERVED, overnight)).toBe('2026-07-05 22:00')
     })
   })
 
-  describe('previous occurrence', () => {
-    it('returns the bootstrap due while still inside the first obligation', () => {
-      expect(previousEvery(everyXDays(2), `${MONDAY_DATE} 15:00`)).toBe(`${MONDAY_DATE} 08:00`)
+  describe('served', () => {
+    const MONDAY_MORNING = servedAt(`${MONDAY_DATE} 10:30`)
+
+    it('comes due value days later, at the time of day it was served', () => {
+      expect(nextEvery(everyXDays(2), `${MONDAY_DATE} 11:00`, MONDAY_MORNING)).toBe('2026-07-08 10:30')
+      expect(nextEvery(everyXDays(1), `${MONDAY_DATE} 09:01`, servedAt(`${MONDAY_DATE} 09:00`))).toBe('2026-07-07 09:00')
     })
 
-    it('returns nothing before the bootstrap due has arrived', () => {
-      expect(getOccurrence.previous(everyXDays(2), dayjs(`${MONDAY_DATE} 07:00`), dayBoundaries, NEVER_SERVED))
-        .toBeUndefined()
+    it('owes nothing until its first due moment', () => {
+      expect(previousEvery(everyXDays(2), `${MONDAY_DATE} 15:00`, MONDAY_MORNING)).toBeUndefined()
+      expect(currentSlotEvery(everyXDays(2), '2026-07-08 10:29', MONDAY_MORNING)).toBeUndefined()
     })
 
-    it('returns the pending due once referenceDate has reached it', () => {
-      const lastServedAt = dayjs(`${MONDAY_DATE} 10:30`).valueOf()
-      expect(previousEvery(everyXDays(2), '2026-07-08 11:00', lastServedAt)).toBe('2026-07-08 10:30')
+    it('opens each slot at its due moment and runs it until the next one', () => {
+      expect(currentSlotEvery(everyXDays(2), '2026-07-08 10:30', MONDAY_MORNING))
+        .toBe('2026-07-08 10:30 → 2026-07-08 10:30 → 2026-07-10 10:30')
+      expect(currentSlotEvery(everyXDays(2), '2026-07-09 09:00', MONDAY_MORNING))
+        .toBe('2026-07-08 10:30 → 2026-07-08 10:30 → 2026-07-10 10:30')
     })
 
-    it('returns nothing while still ahead of the pending due', () => {
-      const lastServedAt = dayjs(`${MONDAY_DATE} 10:30`).valueOf()
-      expect(getOccurrence.previous(everyXDays(2), dayjs(`${MONDAY_DATE} 15:00`), dayBoundaries, lastServedAt))
-        .toBeUndefined()
+    it('steps across missed cycles without skipping a due moment', () => {
+      expect(previousEvery(everyXDays(2), '2026-07-10 11:00', MONDAY_MORNING)).toBe('2026-07-10 10:30')
+      expect(nextEvery(everyXDays(2), '2026-07-12 11:00', MONDAY_MORNING)).toBe('2026-07-14 10:30')
     })
 
-    it('returns the due instant once referenceDate has passed it, without skipping to the next cycle', () => {
-      const lastServedAt = dayjs(`${MONDAY_DATE} 10:30`).valueOf()
-      expect(previousEvery(everyXDays(2), '2026-07-10 11:00', lastServedAt)).toBe('2026-07-10 10:30')
+    it('reaches a due moment a month on', () => {
+      const servedAMonthAgo = servedAt('2026-06-06 10:30')
+      expect(previousEvery(everyXDays(3), `${MONDAY_DATE} 15:00`, servedAMonthAgo)).toBe(`${MONDAY_DATE} 10:30`)
+      expect(nextEvery(everyXDays(3), `${MONDAY_DATE} 15:00`, servedAMonthAgo)).toBe('2026-07-09 10:30')
+    })
+
+    it('keeps the time of day on the next enabled day when the due day is disabled', () => {
+      const weekdays = everyXDays(1, days('mo', 'tu', 'we', 'th', 'fr'))
+      expect(nextEvery(weekdays, '2026-07-11 12:00', servedAt('2026-07-10 18:00'))).toBe('2026-07-13 18:00')
+      expect(nextEvery(everyXDays(2, days('mo', 'we', 'fr')), '2026-07-10 11:00', servedAt('2026-07-10 10:30')))
+        .toBe('2026-07-13 10:30')
+    })
+
+    it('defers a due moment outside active hours to the next opening', () => {
+      expect(nextEvery(everyXDays(2), '2026-07-08 22:00', servedAt(`${MONDAY_DATE} 21:00`))).toBe('2026-07-09 08:00')
+      expect(nextEvery(everyXDays(2), '2026-07-09 08:01', servedAt(`${MONDAY_DATE} 21:00`))).toBe('2026-07-11 08:00')
+      expect(nextEvery(everyXDays(2), '2026-07-08 07:00', servedAt(`${MONDAY_DATE} 06:00`))).toBe('2026-07-08 08:00')
+      expect(nextEvery(everyXDays(2), '2026-07-09 12:00', servedAt('2026-07-07 07:00'), overnight))
+        .toBe('2026-07-09 22:00')
+    })
+
+    it('never comes due at a span\'s close', () => {
+      expect(nextEvery(everyXDays(1), `${MONDAY_DATE} 20:01`, servedAt(`${MONDAY_DATE} 20:00`))).toBe('2026-07-08 08:00')
+    })
+
+    it('keeps a time of day past midnight inside an overnight span', () => {
+      expect(currentSlotEvery(everyXDays(2), '2026-07-09 04:00', servedAt('2026-07-07 03:00'), overnight))
+        .toBe('2026-07-09 03:00 → 2026-07-09 03:00 → 2026-07-11 03:00')
+    })
+
+    it('goes by the weekday an overnight span belongs to', () => {
+      const mondayNights = everyXDays(7, days('mo'))
+      expect(previousEvery(mondayNights, '2026-07-12 23:30', servedAt('2026-07-05 23:00'), overnight))
+        .toBe('2026-07-12 23:00')
+    })
+
+    it('walks decades of due moments one by one without running out of stack', () => {
+      // Short active hours can't skip whole cycles, so the walk takes every due since the service. Node's
+      // stack is larger than Hermes', so this guards the walk being a loop rather than Hermes itself.
+      const boundaries = { start: time(2, 0), end: time(3, 0) }
+      const servedDecadesAgo = servedAt('1996-07-08 02:30')
+      expect(previousEvery(everyXDays(1), `${MONDAY_DATE} 12:00`, servedDecadesAgo, boundaries)).toBe(`${MONDAY_DATE} 02:30`)
+      expect(nextEvery(everyXDays(1), `${MONDAY_DATE} 12:00`, servedDecadesAgo, boundaries)).toBe('2026-07-07 02:30')
+    })
+
+    it('skips whole weeks to a distant instant exactly', () => {
+      const mondaysAndThursdays = everyXDays(3, days('mo', 'th'))
+      const servedAYearAgo = servedAt('2025-07-07 10:30')
+      expect(previousEvery(mondaysAndThursdays, `${MONDAY_DATE} 12:00`, servedAYearAgo)).toBe(`${MONDAY_DATE} 10:30`)
+      expect(nextEvery(mondaysAndThursdays, `${MONDAY_DATE} 12:00`, servedAYearAgo)).toBe('2026-07-09 10:30')
     })
   })
 
-  describe('current slot', () => {
-    it('centres the slot on the due instant', () => {
-      expect(currentSlotEvery(everyXDays(2), `${MONDAY_DATE} 09:00`))
-        .toBe('2026-07-05 08:00 → 2026-07-06 08:00 → 2026-07-07 08:00')
+  // The suite pins TZ to Europe/Warsaw (see vitest.config.ts), which springs forward on 2026-03-29
+  // (02:00 → 03:00) and falls back on 2026-10-25 (03:00 → 02:00).
+  describe('daylight saving transitions', () => {
+    it('keeps the time of day across the day clocks go forward', () => {
+      expect(currentSlotEvery(everyXDays(1), '2026-03-29 10:31', servedAt('2026-03-28 10:30')))
+        .toBe('2026-03-29 10:30 → 2026-03-29 10:30 → 2026-03-30 10:30')
     })
 
-    it('returns nothing in the overnight quiet gap', () => {
-      expect(currentSlotEvery(everyXDays(2), `${MONDAY_DATE} 06:00`)).toBeUndefined()
+    it('resolves a due moment in the skipped hour forward without carrying the shift on', () => {
+      expect(currentSlotEvery(everyXDays(1), '2026-03-29 04:00', servedAt('2026-03-28 02:30'), overnight))
+        .toBe('2026-03-29 03:30 → 2026-03-29 03:30 → 2026-03-30 02:30')
     })
 
-    it('returns nothing after the slot closes', () => {
-      expect(currentSlotEvery(everyXDays(2), '2026-07-07 20:01')).toBeUndefined()
+    it('comes due at the first of a repeated hour', () => {
+      expect(previousEvery(everyXDays(1), '2026-10-25 03:00', servedAt('2026-10-24 02:30'), overnight))
+        .toBe('2026-10-25 02:30')
+      expect(getOccurrence.previous(everyXDays(1), dayjs('2026-10-25 03:00'), overnight, servedAt('2026-10-24 02:30'))
+        ?.utcOffset()).toBe(120)
     })
+
+    it('walks due by due through a day DST leaves without active hours', () => {
+      // 02:00–03:00 is skipped whole on 2026-03-29, so the chain steps over it and its parity shifts;
+      // skipping weeks across that day would miss the shift.
+      const boundaries = { start: time(2, 0), end: time(3, 0) }
+      expect(previousEvery(everyXDays(2), '2026-04-04 01:50', servedAt('2025-07-07 10:30'), boundaries))
+        .toBe('2026-04-03 02:00')
+    })
+
+    it('keeps the served time of day through a year of transitions', () => {
+      const servedAYearAgo = servedAt('2025-07-07 02:30')
+      expect(previousEvery(everyXDays(1), '2026-03-29 12:00', servedAYearAgo, overnight)).toBe('2026-03-29 03:30')
+      expect(nextEvery(everyXDays(1), '2026-03-29 12:00', servedAYearAgo, overnight)).toBe('2026-03-30 02:30')
+    })
+  })
+})
+
+describe('occurrencesAfter', () => {
+  const formatted = (occurrences: Dayjs[]) => occurrences.map(occurrence => occurrence.format('YYYY-MM-DD HH:mm'))
+
+  it('lists the times-per-day occurrences strictly after the reference', () => {
+    expect(formatted(getOccurrence.occurrencesAfter(timesPerDay(3), dayjs(`${MONDAY_DATE} 10:00`), dayBoundaries, 3)))
+      .toEqual([`${MONDAY_DATE} 14:00`, `${MONDAY_DATE} 18:00`, '2026-07-07 10:00'])
+  })
+
+  it('steps an every-x-days chain from the rotation\'s real service', () => {
+    const lastServedAt = dayjs(`${MONDAY_DATE} 10:30`).valueOf()
+    expect(formatted(getOccurrence.occurrencesAfter(everyXDays(2), dayjs('2026-07-08 10:30'), dayBoundaries, 2, lastServedAt)))
+      .toEqual(['2026-07-10 10:30', '2026-07-12 10:30'])
+  })
+
+  it('lists a never-served rotation\'s every opening', () => {
+    expect(formatted(getOccurrence.occurrencesAfter(everyXDays(2), dayjs(`${MONDAY_DATE} 08:00`), dayBoundaries, 2, null)))
+      .toEqual(['2026-07-07 08:00', '2026-07-08 08:00'])
+  })
+})
+
+describe('isCompletionAnchored', () => {
+  it('tells completion-anchored every-x-days from calendar-anchored times-per-day', () => {
+    expect(isCompletionAnchored(everyXDays(2))).toBe(true)
+    expect(isCompletionAnchored(timesPerDay(2))).toBe(false)
   })
 })

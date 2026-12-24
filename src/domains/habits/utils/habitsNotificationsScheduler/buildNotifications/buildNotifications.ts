@@ -1,5 +1,5 @@
 import { pipe, sort, take } from 'remeda'
-import dayjs, { Dayjs } from 'dayjs'
+import dayjs from 'dayjs'
 
 import { HabitsStore } from 'src/domains/habits/stores/habits'
 import type { getLatestTicks } from 'src/domains/habits/utils/ticks'
@@ -42,21 +42,16 @@ export default (
       dayBoundaries,
     })
 
-    const occurrences: Dayjs[] = []
-    let nextOccurrence = firstOccurrence
-    while (nextOccurrence) {
-      occurrences.push(nextOccurrence)
-      if (occurrences.length >= MAX_NOTIFICATIONS) break
-
-      nextOccurrence = getOccurrence.next(
+    const occurrences = firstOccurrence ? [
+      firstOccurrence,
+      ...getOccurrence.occurrencesAfter(
         recurrence,
-        nextOccurrence.add(1, 'millisecond'),
+        firstOccurrence,
         dayBoundaries,
-        recurrence.type === 'every-x-days' ?
-          nextOccurrence.valueOf() :
-          group.lastServedAt,
-      )
-    }
+        MAX_NOTIFICATIONS - 1,
+        group.lastServedAt,
+      ),
+    ] : []
 
     return occurrences.map(occurrence => ({
       ...content,
