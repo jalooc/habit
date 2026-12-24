@@ -1,18 +1,15 @@
 import { Recurrence, RecurrenceType } from 'src/domains/recurrence/utils/recurrence'
-import { Dayjs } from 'dayjs'
-import dayjs from 'dayjs'
-import { entries, isTruthy } from 'remeda'
-
-import { areDayBoundariesAcrossMidnight, areDayBoundariesZeroDuration } from './dayBoundaries'
 import {
-  clampToActiveHours,
+  areDayBoundariesZeroDuration,
+  createActiveSpans,
   DayBoundaries,
-  isWithinActiveHours,
-  preserveWallClockAddDays,
-  slotFromDueAt,
-  snapToSpecificDays,
-  Time,
-} from './intervalHelpers'
+} from 'src/domains/recurrence/utils/activeSpans'
+import { Dayjs } from 'dayjs'
+import { isTruthy } from 'remeda'
+
+import everyXDays from './everyXDays'
+import { readSlotSequence } from './slotSequence'
+import timesPerDay from './timesPerDay'
 
 /*
   Occurrence vs slot — two words for two different kinds of thing:
@@ -24,37 +21,23 @@ import {
 
   They map one to one: every slot has exactly one occurrence, its `dueAt`, and `next`/`previous`
   are just "the `dueAt` of the slot after / at-or-before this moment" — which is how they are
-  implemented: one slot definition, read three ways. Both words are needed because "when does it
-  fire" and "which stretch of time does that firing govern" are different questions.
+  implemented: a driver gives one slot sequence (`slotSequence`), and `readSlotSequence` reads it
+  three ways. Both words are needed because "when does it fire" and "which stretch of time does
+  that firing govern" are different questions.
 
   `times-per-day` is calendar-anchored and ignores `lastServedAt`. Interval types (`every-x-days`,
   …) anchor slots on rotation service history instead.
 */
 
-const MAX_SEARCH_HORIZON_IN_DAYS = 30
-
-const atWallClock = (day: Dayjs, time: Time) => day.startOf('day').hour(time.hour).minute(time.minute)
-
 export const getPreviousActiveHoursEnd = (referenceDate: Dayjs, dayBoundaries: DayBoundaries) => {
-  const sameDayEnd = atWallClock(referenceDate, dayBoundaries.end)
+  const spans = createActiveSpans(dayBoundaries)
+  const latest = spans.lastSpanOpeningAtOrBefore(referenceDate)
+  const ended = latest?.closesAt.isAfter(referenceDate) ?
+    spans.lastSpanOpeningAtOrBefore(latest.opensAt.subtract(1, 'millisecond')) :
+    latest
 
-  return sameDayEnd.isAfter(referenceDate) ? sameDayEnd.subtract(1, 'day') : sameDayEnd
-}
-
-export type OccurrenceSlot = {
-  opensAt: Dayjs,
-  dueAt: Dayjs,
-  closesAt: Dayjs,
-}
-
-// A day time span is attributed to the weekday its middle falls on, so a span crossing midnight
-// goes to whichever side holds the larger part of it: 22:00–06:00 belongs to the day it ends in,
-// 20:00–02:00 to the day it starts in.
-const matchesSpecificDays = (specificDays: Recurrence['specificDays'], dayTimeSpanMiddle: Dayjs) => {
-  if (!specificDays) return true
-
-  const weekday = dayTimeSpanMiddle.format('dd').toLowerCase()
-  return entries(specificDays).some(([day, isEnabled]) => isEnabled && day === weekday)
+  if (!ended) throw new RangeError('Day boundaries can\'t be zero-duration.')
+  return ended.closesAt
 }
 
 const validateRecurrence = (
@@ -78,208 +61,14 @@ const validateRecurrence = (
   }
 }
 
-const timesPerDayDriver = (
-  recurrence: Recurrence,
-  referenceDate: Dayjs,
-  dayBoundaries: DayBoundaries,
-) => {
-  const isAcrossMidnight = areDayBoundariesAcrossMidnight(dayBoundaries)
-  const timesPerDay = recurrence.value
-  const { specificDays } = recurrence
-
-  const spanClosingAt = (closesAt: Dayjs) => {
-    const opensAt = atWallClock(isAcrossMidnight ? closesAt.subtract(1, 'day') : closesAt, dayBoundaries.start)
-
-    return { opensAt, closesAt, lengthInMinutes: closesAt.diff(opensAt, 'minutes', true) }
-  }
-
-  type Span = ReturnType<typeof spanClosingAt>
-
-  const slotEdgeAt = (span: Span, slotsFromOpening: number) =>
-    span.opensAt.add(slotsFromOpening * (span.lengthInMinutes / timesPerDay), 'minutes')
-
-  const occurrenceAt = (span: Span, index: number) => slotEdgeAt(span, index + 0.5)
-
-  const slotAt = (span: Span, index: number) => ({
-    opensAt: slotEdgeAt(span, index),
-    dueAt: occurrenceAt(span, index),
-    closesAt: slotEdgeAt(span, index + 1),
-  })
-
-  const slotIndexes = Array.from({ length: timesPerDay }, (_, index) => index)
-
-  const runsOn = (span: Span) =>
-    matchesSpecificDays(specificDays, span.opensAt.add(span.lengthInMinutes / 2, 'minutes'))
-
-  const sameDayCloses = atWallClock(referenceDate, dayBoundaries.end)
-  const firstSpan = spanClosingAt(
-    sameDayCloses.isBefore(referenceDate) ? sameDayCloses.add(1, 'day') : sameDayCloses
-  )
-
-  const spanAt = (dayOffset: number) => {
-    if (dayOffset === 0) return firstSpan
-
-    const opensAt = firstSpan.opensAt.add(dayOffset, 'day')
-    const closesAt = firstSpan.closesAt.add(dayOffset, 'day')
-
-    return { opensAt, closesAt, lengthInMinutes: closesAt.diff(opensAt, 'minutes', true) }
-  }
-
-  const search = (
-    dayOffset: number,
-    step: 1 | -1,
-    pickFrom: (span: Span) => Dayjs | undefined,
-  ): Dayjs | undefined => {
-    if (Math.abs(dayOffset) >= MAX_SEARCH_HORIZON_IN_DAYS) return undefined
-
-    const span = spanAt(dayOffset)
-    const occurrence = runsOn(span) ? pickFrom(span) : undefined
-
-    return occurrence ?? search(dayOffset + step, step, pickFrom)
-  }
-
-  const occurrenceIn = (span: Span, index: number | undefined) =>
-    index === undefined ? undefined : occurrenceAt(span, index)
-
-  return {
-    next: () => search(0, 1, span => occurrenceIn(
-      span,
-      slotIndexes.find(index => !occurrenceAt(span, index).isBefore(referenceDate)),
-    )),
-    previous: () => search(0, -1, span => occurrenceIn(
-      span,
-      slotIndexes.findLast(index => !occurrenceAt(span, index).isAfter(referenceDate)),
-    )),
-    currentSlot: () => {
-      const span = firstSpan
-      if (referenceDate.isBefore(span.opensAt)) return undefined
-      if (!runsOn(span)) return undefined
-
-      const index = slotIndexes.find(i => referenceDate.isBefore(slotEdgeAt(span, i + 1)))
-
-      return slotAt(span, index ?? timesPerDay - 1)
-    },
-  }
-}
-
-const everyXDaysDriver = (
-  recurrence: Recurrence,
-  referenceDate: Dayjs,
-  dayBoundaries: DayBoundaries,
-  lastServedAt: number | null,
-) => {
-  const intervalDays = recurrence.value
-  const { specificDays } = recurrence
-
-  const bootstrapDueAt = (reference: Dayjs) => {
-    const snapped = snapToSpecificDays(reference, specificDays)
-    const dayStart = atWallClock(snapped, dayBoundaries.start)
-    const clamped = clampToActiveHours(snapped, dayBoundaries)
-
-    return clamped.isAfter(dayStart) ? dayStart : clamped
-  }
-
-  const dueAfterServe = (servedAt: number) =>
-    snapToSpecificDays(preserveWallClockAddDays(dayjs(servedAt), intervalDays), specificDays)
-
-  const advanceDueAt = (dueAt: Dayjs) =>
-    snapToSpecificDays(preserveWallClockAddDays(dueAt, intervalDays), specificDays)
-
-  const slotForDueAt = (dueAt: Dayjs): OccurrenceSlot => slotFromDueAt(dueAt, intervalDays)
-
-  const slotAfterServe = (servedAt: number): OccurrenceSlot => {
-    const dueAt = dueAfterServe(servedAt)
-
-    return {
-      opensAt: dayjs(servedAt),
-      dueAt,
-      closesAt: preserveWallClockAddDays(dueAt, intervalDays / 2),
-    }
-  }
-
-  const duesNear = () => {
-    if (lastServedAt === null) return [bootstrapDueAt(referenceDate)]
-
-    const dues = [dueAfterServe(lastServedAt)]
-    for (let step = 1; step <= MAX_SEARCH_HORIZON_IN_DAYS; step += 1) {
-      dues.unshift(snapToSpecificDays(preserveWallClockAddDays(dues[0], -intervalDays), specificDays))
-      const lastDue = dues.at(-1)
-      if (!lastDue) break
-      dues.push(advanceDueAt(lastDue))
-    }
-    return dues
-  }
-
-  const slotContaining = (): OccurrenceSlot | undefined => {
-    if (!isWithinActiveHours(referenceDate, dayBoundaries)) return undefined
-
-    if (lastServedAt !== null) {
-      const servedSlot = slotAfterServe(lastServedAt)
-      if (!referenceDate.isBefore(servedSlot.opensAt) && !referenceDate.isAfter(servedSlot.closesAt)) {
-        return servedSlot
-      }
-
-      if (!referenceDate.isBefore(servedSlot.closesAt)) {
-        let due = advanceDueAt(servedSlot.dueAt)
-        while (due.isBefore(referenceDate)) due = advanceDueAt(due)
-
-        const forwardSlot = slotForDueAt(due)
-        if (!referenceDate.isBefore(forwardSlot.opensAt) && !referenceDate.isAfter(forwardSlot.closesAt)) {
-          return forwardSlot
-        }
-      }
-    }
-
-    const bootstrap = bootstrapDueAt(referenceDate)
-    const bootstrapSlot = slotForDueAt(bootstrap)
-    if (!referenceDate.isBefore(bootstrapSlot.opensAt) && !referenceDate.isAfter(bootstrapSlot.closesAt)) {
-      return bootstrapSlot
-    }
-
-    return duesNear().map(slotForDueAt).find(slot =>
-      !referenceDate.isBefore(slot.opensAt) && !referenceDate.isAfter(slot.closesAt))
-  }
-
-  return {
-    next: () => {
-      if (lastServedAt === null) {
-        const bootstrap = bootstrapDueAt(referenceDate)
-        return bootstrap.isBefore(referenceDate) ? undefined : bootstrap
-      }
-
-      let due = dueAfterServe(lastServedAt)
-      while (due.isBefore(referenceDate)) due = advanceDueAt(due)
-      return due
-    },
-    previous: () => {
-      if (lastServedAt === null) {
-        const bootstrap = bootstrapDueAt(referenceDate)
-        return bootstrap.isAfter(referenceDate) ? undefined : bootstrap
-      }
-
-      let due = dueAfterServe(lastServedAt)
-      let nextDue = advanceDueAt(due)
-
-      while (!nextDue.isAfter(referenceDate)) {
-        due = nextDue
-        nextDue = advanceDueAt(due)
-      }
-
-      return due.isAfter(referenceDate) ? undefined : due
-    },
-    currentSlot: () => slotContaining(),
-  }
-}
-
 const drivers = {
-  'times-per-day': timesPerDayDriver,
-  'every-x-days': everyXDaysDriver,
+  'times-per-day': (recurrence, dayBoundaries) => readSlotSequence(timesPerDay(recurrence, dayBoundaries)),
+  'every-x-days': everyXDays,
 } satisfies Partial<Record<RecurrenceType, (
   recurrence: Recurrence,
-  referenceDate: Dayjs,
   dayBoundaries: DayBoundaries,
   lastServedAt: number | null,
-) => ReturnType<typeof timesPerDayDriver>>>
+) => ReturnType<typeof readSlotSequence>>>
 
 export type ImplementedRecurrenceType = keyof typeof drivers
 
@@ -295,7 +84,6 @@ export const isRecurrenceImplemented = (recurrence: Recurrence): recurrence is I
 
 const driverFor = (
   recurrence: ImplementedRecurrence,
-  referenceDate: Dayjs,
   dayBoundaries: DayBoundaries,
   lastServedAt: number | null | undefined,
 ) => {
@@ -305,7 +93,7 @@ const driverFor = (
     throw new TypeError(`lastServedAt is required for ${recurrence.type}.`)
   }
 
-  return drivers[recurrence.type](recurrence, referenceDate, dayBoundaries, lastServedAt ?? null)
+  return drivers[recurrence.type](recurrence, dayBoundaries, lastServedAt ?? null)
 }
 
 type Reading<Result> = {
@@ -318,15 +106,17 @@ type Reading<Result> = {
   ): Result,
 }
 
-const reading = <Result>(read: (driver: ReturnType<typeof driverFor>) => Result): Reading<Result> => (
+type Read<Result> = (driver: ReturnType<typeof driverFor>, referenceDate: Dayjs) => Result
+
+const reading = <Result>(read: Read<Result>): Reading<Result> => (
   recurrence: ImplementedRecurrence,
   referenceDate: Dayjs,
   dayBoundaries: DayBoundaries,
   lastServedAt?: number | null,
-) => read(driverFor(recurrence, referenceDate, dayBoundaries, lastServedAt))
+) => read(driverFor(recurrence, dayBoundaries, lastServedAt), referenceDate)
 
 export default {
-  next: reading(driver => driver.next()),
-  previous: reading(driver => driver.previous()),
-  currentSlot: reading(driver => driver.currentSlot()),
+  next: reading((driver, referenceDate) => driver.next(referenceDate)),
+  previous: reading((driver, referenceDate) => driver.previous(referenceDate)),
+  currentSlot: reading((driver, referenceDate) => driver.currentSlot(referenceDate)),
 }

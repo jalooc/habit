@@ -66,3 +66,21 @@ describe('isWithinTodayWindow', () => {
     })
   })
 })
+
+// The suite pins TZ to Europe/Warsaw (see vitest.config.ts), which springs forward on 2026-03-29
+// and falls back on 2026-10-25.
+describe('isWithinTodayWindow across a DST transition', () => {
+  const overnight = { start: { hour: 22, minute: 0 }, end: { hour: 6, minute: 0 }}
+
+  it('closes at 06:00 on the night clocks go forward', () => {
+    const now = dayjs('2026-03-28 23:00').valueOf()
+    expect(isWithinTodayWindow(dayjs('2026-03-29 06:00').valueOf(), now, overnight)).toBe(true)
+    expect(isWithinTodayWindow(dayjs('2026-03-29 06:30').valueOf(), now, overnight)).toBe(false)
+  })
+
+  it('closes at 06:00 on the night clocks go back', () => {
+    const now = dayjs('2026-10-24 23:00').valueOf()
+    expect(isWithinTodayWindow(dayjs('2026-10-25 05:30').valueOf(), now, overnight)).toBe(true)
+    expect(isWithinTodayWindow(dayjs('2026-10-25 06:30').valueOf(), now, overnight)).toBe(false)
+  })
+})

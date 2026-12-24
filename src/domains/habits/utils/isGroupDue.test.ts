@@ -232,4 +232,8 @@ describe('isGroupDue', () => {
     expect(behind('2026-07-09 22:00')).toBe(true)
     expect(behind('2026-07-10 07:00')).toBe(true)
   })
+
+  it('stays behind on every-x-days after active hours on the day clocks go forward', () => {
+    expect(isDue({ recurrence: everyXDays(2), lastCompleted: '2026-03-25 10:30', now: '2026-03-29 22:00' })).toBe(true)
+  })
 })

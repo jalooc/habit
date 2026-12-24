@@ -295,6 +295,44 @@ describe('daylight saving transitions', () => {
     const boundaries = { start: time(22, 0), end: time(6, 0) }
     expect(next(timesPerDay(1), '2026-10-24 23:00', boundaries)).toBe(`${FALL_BACK} 02:30`)
   })
+
+  describe('a boundary in the skipped hour', () => {
+    // 02:30 doesn't exist on the day clocks go forward, so that day's span runs 03:30–20:00 and
+    // comes due at 11:45; every other day's runs 02:30–20:00 and comes due at 11:15.
+    const boundaries = { start: time(2, 30), end: time(20, 0) }
+
+    it('shapes only the transition day\'s span', () => {
+      expect(next(timesPerDay(1), `${SPRING_FORWARD} 01:00`, boundaries)).toBe(`${SPRING_FORWARD} 11:45`)
+      expect(previous(timesPerDay(1), `${SPRING_FORWARD} 11:00`, boundaries)).toBe('2026-03-28 11:15')
+    })
+
+    it('answers the same for the following day from any instant after the transition day\'s turn', () => {
+      expect(next(timesPerDay(1), `${SPRING_FORWARD} 15:00`, boundaries)).toBe('2026-03-30 11:15')
+      expect(next(timesPerDay(1), `${SPRING_FORWARD} 20:00`, boundaries)).toBe('2026-03-30 11:15')
+      expect(next(timesPerDay(1), `${SPRING_FORWARD} 20:05`, boundaries)).toBe('2026-03-30 11:15')
+    })
+  })
+
+  it('keeps an overnight span ending in the skipped hour to its own close', () => {
+    const slot = getOccurrence.currentSlot(
+      timesPerDay(1),
+      dayjs(`${SPRING_FORWARD} 21:00`),
+      { start: time(20, 0), end: time(2, 30) },
+    )
+    expect(slot && [slot.opensAt, slot.dueAt, slot.closesAt].map(date => date.format('MM-DD HH:mm')).join(' → '))
+      .toBe('03-29 20:00 → 03-29 23:15 → 03-30 02:30')
+  })
+
+  it('skips the day whose active hours the skipped hour swallows', () => {
+    const boundaries = { start: time(2, 30), end: time(3, 0) }
+    expect(next(timesPerDay(1), '2026-03-28 03:30', boundaries)).toBe('2026-03-30 02:45')
+  })
+
+  it('keeps the weekday of a span centred on midnight on the night clocks go forward', () => {
+    // 20:00–04:00 belongs to the day it ends in; that night it runs 7 real hours, due at 23:30.
+    const boundaries = { start: time(20, 0), end: time(4, 0) }
+    expect(next(timesPerDay(1, days('su')), '2026-03-22 00:01', boundaries)).toBe('2026-03-28 23:30')
+  })
 })
 
 describe('current slot', () => {
@@ -541,6 +579,13 @@ describe('every-x-days', () => {
   describe('next occurrence', () => {
     it('is due immediately at the start of active hours when nothing has been served', () => {
       expect(nextEvery(everyXDays(2), `${MONDAY_DATE} 06:00`)).toBe(`${MONDAY_DATE} 08:00`)
+    })
+
+    it('waits for the next opening from minutes after overnight active hours close', () => {
+      const overnight = { start: time(22, 0), end: time(6, 0) }
+      expect(nextEvery(everyXDays(2), `${MONDAY_DATE} 06:03`, NEVER_SERVED, overnight)).toBe(`${MONDAY_DATE} 22:00`)
+      expect(getOccurrence.previous(everyXDays(2), dayjs(`${MONDAY_DATE} 06:03`), overnight, NEVER_SERVED))
+        .toBeUndefined()
     })
 
     it('preserves the anchor time of day after a completion', () => {

@@ -1,17 +1,7 @@
 import { Recurrence } from 'src/domains/recurrence/utils/recurrence'
+import { createActiveSpans, DayBoundaries, Time } from 'src/domains/recurrence/utils/activeSpans'
 import { Dayjs } from 'dayjs'
 import { entries } from 'remeda'
-
-import { areDayBoundariesAcrossMidnight } from './dayBoundaries'
-
-export type Time = {
-  hour: number, minute: number,
-}
-
-export type DayBoundaries = {
-  start: Time,
-  end: Time,
-}
 
 export const atWallClock = (day: Dayjs, time: Time) => day.startOf('day').hour(time.hour).minute(time.minute)
 
@@ -36,22 +26,13 @@ export const snapToSpecificDays = (instant: Dayjs, specificDays: Recurrence['spe
 }
 
 export const clampToActiveHours = (instant: Dayjs, dayBoundaries: DayBoundaries) => {
-  const isAcrossMidnight = areDayBoundariesAcrossMidnight(dayBoundaries)
-  const dayCloses = atWallClock(instant, dayBoundaries.end)
-  const spanCloses = dayCloses.isBefore(instant.startOf('day').add(instant.hour(), 'hour')) ?
-    dayCloses.add(1, 'day') :
-    dayCloses
-  const spanOpens = atWallClock(isAcrossMidnight ? spanCloses.subtract(1, 'day') : spanCloses, dayBoundaries.start)
+  const spans = createActiveSpans(dayBoundaries)
 
-  if (instant.isBefore(spanOpens)) return spanOpens
-  if (instant.isAfter(spanCloses)) return spanCloses
-  return instant
+  return spans.spanContaining(instant) ? instant : spans.firstSpanOpeningAfter(instant)?.opensAt ?? instant
 }
 
-export const isWithinActiveHours = (instant: Dayjs, dayBoundaries: DayBoundaries) => {
-  const clamped = clampToActiveHours(instant, dayBoundaries)
-  return clamped.valueOf() === instant.valueOf()
-}
+export const isWithinActiveHours = (instant: Dayjs, dayBoundaries: DayBoundaries) =>
+  createActiveSpans(dayBoundaries).spanContaining(instant) !== undefined
 
 export const preserveWallClockAddDays = (anchor: Dayjs, days: number) => anchor.add(days, 'day')
 
