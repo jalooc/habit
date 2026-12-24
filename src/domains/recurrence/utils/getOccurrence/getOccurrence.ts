@@ -1,9 +1,5 @@
 import { Recurrence, RecurrenceType } from 'src/domains/recurrence/utils/recurrence'
-import {
-  areDayBoundariesZeroDuration,
-  createActiveSpans,
-  DayBoundaries,
-} from 'src/domains/recurrence/utils/activeSpans'
+import { areDayBoundariesZeroDuration, DayBoundaries } from 'src/domains/recurrence/utils/activeSpans'
 import { Dayjs } from 'dayjs'
 import { isTruthy } from 'remeda'
 
@@ -29,17 +25,6 @@ import timesPerDay from './timesPerDay'
   `times-per-day` is calendar-anchored and ignores `lastServedAt`. `every-x-days` is
   completion-anchored (`isCompletionAnchored`): its slots follow the rotation's last service.
 */
-
-export const getPreviousActiveHoursEnd = (referenceDate: Dayjs, dayBoundaries: DayBoundaries) => {
-  const spans = createActiveSpans(dayBoundaries)
-  const latest = spans.lastSpanOpeningAtOrBefore(referenceDate)
-  const ended = latest?.closesAt.isAfter(referenceDate) ?
-    spans.lastSpanOpeningAtOrBefore(latest.opensAt.subtract(1, 'millisecond')) :
-    latest
-
-  if (!ended) throw new RangeError('Day boundaries can\'t be zero-duration.')
-  return ended.closesAt
-}
 
 const validateRecurrence = (
   recurrence: Recurrence,

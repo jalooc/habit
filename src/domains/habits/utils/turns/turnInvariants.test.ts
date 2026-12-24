@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest'
 import dayjs, { Dayjs } from 'dayjs'
 import { objectFromEntries } from 'tsafe'
 import { Weekday, WEEKDAYS } from 'src/domains/recurrence/utils/recurrence'
-import getOccurrence, { ImplementedRecurrence } from 'src/domains/recurrence/utils/getOccurrence'
+import { ImplementedRecurrence, isCompletionAnchored } from 'src/domains/recurrence/utils/getOccurrence'
 import { createActiveSpans } from 'src/domains/recurrence/utils/activeSpans'
 import isGroupDue from './isGroupDue'
 import nextTurnDueAt from './nextTurnDueAt'
 import eligibleTurns from './eligibleTurns'
+import dueSince from './dueSince'
+import upcomingDueMoments from './upcomingDueMoments'
 
 const REMINDERS_CHECKED = 4
 
@@ -54,8 +56,8 @@ const lastServedAtsFor = (now: Dayjs, recurrence: ImplementedRecurrence) => [
 ]
 
 describe('turn invariants', () => {
-  it('hold for every rotation at every instant probed', () => {
-    const failures = boundarySets.flatMap(dayBoundaries => recurrences.flatMap(recurrence => nowsFor(dayBoundaries)
+  it.each(boundarySets)('hold for every rotation at every instant probed, active hours %o', dayBoundaries => {
+    const failures = recurrences.flatMap(recurrence => nowsFor(dayBoundaries)
       .flatMap(now => lastServedAtsFor(now, recurrence).flatMap(lastServedAt => {
         const groups = { rotation: { name: 'Rotation', habits: { habit: true as const }, recurrence, lastServedAt }}
         const dueAt = (instant: Dayjs) => isGroupDue({ recurrence, lastServedAt, now: instant, dayBoundaries })
@@ -65,24 +67,23 @@ describe('turn invariants', () => {
           now: instant,
           dayBoundaries,
         })
+        const reminders = upcomingDueMoments({ recurrence, lastServedAt, now, dayBoundaries }, REMINDERS_CHECKED)
         const nextTurn = nextTurnDueAt({ recurrence, lastServedAt, now, dayBoundaries })
-        const reminders = nextTurn ? [
-          nextTurn,
-          ...getOccurrence.occurrencesAfter(recurrence, nextTurn, dayBoundaries, REMINDERS_CHECKED - 1, lastServedAt),
-        ] : []
         const enabledSpans = createActiveSpans(dayBoundaries, recurrence.specificDays)
         const isInEnabledSpan = (instant: Dayjs) => enabledSpans.spanContaining(instant)?.isEnabled === true
-        const dueMoments = [getOccurrence.previous(recurrence, now, dayBoundaries, lastServedAt), ...reminders]
+        const dueMoments = [dueSince({ recurrence, lastServedAt, now, dayBoundaries }), ...reminders]
         // A boundary in or at the end of the skipped hour can put a due moment on a transition day just
         // outside its span: placement is judged on the nominal clock, which that day doesn't keep.
-        const isAnyDueMomentDisabled = recurrence.type === 'every-x-days' &&
+        const isAnyDueMomentDisabled = isCompletionAnchored(recurrence) &&
           dueMoments.some(moment => moment && !isInEnabledSpan(moment) && !isTransitionDay(moment))
         const dueRightAfterCompletion = isGroupDue({ recurrence, lastServedAt: now.valueOf(), now, dayBoundaries })
+        const eligibleNow = eligibleAt(now, lastServedAt)
 
         const violations = [
-          dueAt(now) && eligibleAt(now, lastServedAt).length === 0 && '(a) due without an eligible turn',
+          dueAt(now) && eligibleNow.length === 0 && '(a) due without an eligible turn',
+          nextTurn?.valueOf() !== reminders.at(0)?.valueOf() && '(b) reminders not starting at the next turn',
           nextTurn && !dueAt(nextTurn) && '(b) not due at the next turn',
-          reminders.some(reminder => !dueAt(reminder)) && '(j) not due at a reminder',
+          reminders.slice(1).some(reminder => !dueAt(reminder)) && '(j) not due at a reminder',
           dueRightAfterCompletion && '(c) due right after a completion',
           eligibleAt(now, now.valueOf()).length > 0 && '(c) an eligible turn right after a completion',
           (!nextTurn || nextTurn.isBefore(now)) && '(d) no next turn from now on',
@@ -96,7 +97,7 @@ describe('turn invariants', () => {
           `now ${now.format('YYYY-MM-DD HH:mm:ss.SSS')}`,
           `last served ${lastServedAt === null ? 'never' : dayjs(lastServedAt).format('YYYY-MM-DD HH:mm:ss.SSS')}`,
         ].join(' '))
-      }))))
+      })))
 
     expect(failures).toEqual([])
   })

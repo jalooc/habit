@@ -21,10 +21,10 @@ describe('inactiveRanges', () => {
 })
 
 describe('turnRanges', () => {
-  it('shades from the earliest turn\'s opening up to now, clipped to the day', () => {
+  it('shades from the earliest moment a completion serves a turn up to now, clipped to the day', () => {
     const turns = [
-      { opensAt: dayjs('2026-11-23 12:00') },
-      { opensAt: dayjs('2026-11-22 20:00') },
+      { servableFrom: dayjs('2026-11-23 12:00') },
+      { servableFrom: dayjs('2026-11-22 20:00') },
     ]
 
     expect(turnRanges(turns, day, now)).toEqual([[0, 780]])
@@ -32,8 +32,15 @@ describe('turnRanges', () => {
   })
 
   it('shades nothing on a day before every turn opened, or with no turn', () => {
-    expect(turnRanges([{ opensAt: dayjs('2026-11-23 12:00') }], dayjs('2026-11-22'), now)).toEqual([])
+    expect(turnRanges([{ servableFrom: dayjs('2026-11-23 12:00') }], dayjs('2026-11-22'), now)).toEqual([])
     expect(turnRanges([], day, now)).toEqual([])
+  })
+
+  it('shades every day from its start for a turn any completion serves', () => {
+    const turns = [{ servableFrom: dayjs('2026-11-23 12:00') }, { servableFrom: undefined }]
+
+    expect(turnRanges(turns, day, now)).toEqual([[0, 780]])
+    expect(turnRanges(turns, dayjs('2026-11-20'), now)).toEqual([[0, 1440]])
   })
 })
 

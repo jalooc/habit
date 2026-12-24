@@ -31,12 +31,12 @@ export const inactiveRanges = ({ start, end }: { start: Time, end: Time }): Minu
   return [[closesAt, opensAt]]
 }
 
-// Every turn stays open up to now, so together they run from the earliest opening on.
-export const turnRanges = (turns: { opensAt: Dayjs }[], day: Dayjs, now: Dayjs) => {
-  const earliest = firstBy(turns, turn => turn.opensAt.valueOf())
+export const turnRanges = (turns: { servableFrom: Dayjs | undefined }[], day: Dayjs, now: Dayjs) => {
+  const earliest = firstBy(turns, turn => turn.servableFrom?.valueOf() ?? -Infinity)
   if (!earliest) return []
 
-  const range = [minutesIntoDay(earliest.opensAt, day), minutesIntoDay(now, day)] as const
+  const start = earliest.servableFrom ? minutesIntoDay(earliest.servableFrom, day) : 0
+  const range = [start, minutesIntoDay(now, day)] as const
   return isNonEmpty(range) ? [range] : []
 }
 

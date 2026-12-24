@@ -5,8 +5,7 @@ import { uniqueBy } from 'remeda'
 import habitsAtom from 'src/domains/habits/stores/habits'
 import { groupsWithLastServedAtAtom } from 'src/domains/habits/utils/lastServedAt'
 import dayBoundariesAtom from 'src/domains/misc/stores/dayBoundaries'
-import eligibleTurns from 'src/domains/habits/utils/eligibleTurns'
-import hasCompletedSinceTurnOpened from 'src/domains/habits/utils/hasCompletedSinceTurnOpened'
+import { eligibleTurns, isTurnServedBy } from 'src/domains/habits/utils/turns'
 import { addPastCompletion } from 'src/domains/habits/utils/habitActions'
 import CompletionForm, { floorToStep } from '../CompletionForm'
 import TickOff from './TickOff'
@@ -31,7 +30,7 @@ const AddPastCompletion = ({ habitId, onDone }: Props) => {
     [habitId, groups, now, dayBoundaries],
   )
   const turnsAt = (instant: Dayjs) =>
-    uniqueBy(turns.filter(turn => hasCompletedSinceTurnOpened(turn, instant.valueOf())), turn => turn.groupId)
+    uniqueBy(turns.filter(turn => isTurnServedBy(turn, instant.valueOf())), turn => turn.groupId)
   const turnsNow = turnsAt(at)
 
   const changeAt = (next: Dayjs) => {

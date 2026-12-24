@@ -2,7 +2,7 @@ import dayjs from 'dayjs'
 
 import { Recurrence } from 'src/domains/recurrence/utils/recurrence'
 import getOccurrence, { isRecurrenceImplemented } from 'src/domains/recurrence/utils/getOccurrence'
-import nextTurnDueAt from 'src/domains/habits/utils/nextTurnDueAt'
+import { nextTurnDueAt } from 'src/domains/habits/utils/turns'
 
 const formatNextTurn = (
   recurrence: Recurrence,

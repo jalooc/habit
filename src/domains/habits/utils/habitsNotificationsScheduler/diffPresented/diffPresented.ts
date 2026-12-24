@@ -3,7 +3,7 @@ import { firstBy, groupBy, pipe, values } from 'remeda'
 import { z } from 'zod'
 
 import { HabitsStore } from 'src/domains/habits/stores/habits'
-import isGroupDue from 'src/domains/habits/utils/isGroupDue'
+import { isGroupDue } from 'src/domains/habits/utils/turns'
 import type { withLastServedAt } from 'src/domains/habits/utils/lastServedAt'
 import type { getLatestTicks } from 'src/domains/habits/utils/ticks'
 import type { Notification } from 'src/domains/notifications/utils/notifications'

@@ -11,7 +11,7 @@ import habitsAtom from 'src/domains/habits/stores/habits'
 import { latestTicksAtom } from 'src/domains/habits/stores/ticks'
 import orderQueue from 'src/domains/habits/utils/orderQueue'
 import OrbitMini from 'src/domains/habits/components/OrbitMini'
-import isGroupDue from 'src/domains/habits/utils/isGroupDue'
+import { isGroupDue } from 'src/domains/habits/utils/turns'
 import formatCadence from 'src/domains/habits/utils/formatCadence'
 import { isRecurrenceImplemented } from 'src/domains/recurrence/utils/getOccurrence'
 

@@ -13,7 +13,7 @@ import { groupsWithLastServedAtAtom, type withLastServedAt } from 'src/domains/h
 import { GROUP_ID_PARAM } from 'src/domains/habits/utils/linking'
 import { actionHabit } from 'src/domains/habits/utils/habitActions'
 import orderQueue from 'src/domains/habits/utils/orderQueue'
-import isGroupDue from 'src/domains/habits/utils/isGroupDue'
+import { isGroupDue } from 'src/domains/habits/utils/turns'
 import formatCadence from 'src/domains/habits/utils/formatCadence'
 import { isRecurrenceImplemented } from 'src/domains/recurrence/utils/getOccurrence'
 import formatNextTurn from 'src/domains/habits/utils/formatNextTurn'

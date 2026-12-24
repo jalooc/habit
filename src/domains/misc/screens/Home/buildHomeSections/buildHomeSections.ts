@@ -1,7 +1,6 @@
 import orderQueue from 'src/domains/habits/utils/orderQueue'
-import isGroupDue from 'src/domains/habits/utils/isGroupDue'
-import nextTurnDueAt from 'src/domains/habits/utils/nextTurnDueAt'
-import getOccurrence, { isRecurrenceImplemented } from 'src/domains/recurrence/utils/getOccurrence'
+import { dueSince, nextTurnDueAt } from 'src/domains/habits/utils/turns'
+import { isRecurrenceImplemented } from 'src/domains/recurrence/utils/getOccurrence'
 
 import isWithinTodayWindow from './isWithinTodayWindow'
 import { Dayjs } from 'dayjs'
@@ -72,11 +71,10 @@ const buildHomeSections = (params: {
       habitName: habits[upNextId].name,
     }
 
-    const previousOccurrence = getOccurrence.previous(recurrence, now, dayBoundaries, lastServedAt)
-    const behind = isGroupDue({ recurrence, lastServedAt, now, dayBoundaries })
+    const behindSince = dueSince({ recurrence, lastServedAt, now, dayBoundaries })
 
-    if (behind && previousOccurrence) {
-      const elapsed = now.diff(previousOccurrence, 'milliseconds')
+    if (behindSince) {
+      const elapsed = now.diff(behindSince, 'milliseconds')
       const isNew = queue.every(id => latestTicks[id] === undefined)
       // A never-actioned rotation is new, not "carried" — it has no history to fall behind on,
       // so surface it at the top of Up next. Once anything in it has been actioned (a skip counts

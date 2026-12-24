@@ -19,7 +19,7 @@ type Props = {
   at: Dayjs,
   now: Dayjs,
   onAtChange: (at: Dayjs) => unknown,
-  shadedTurns: { opensAt: Dayjs }[],
+  shadedTurns: { servableFrom: Dayjs | undefined }[],
   children?: ReactNode,
   submitLabel: string,
   isSubmitDisabled?: boolean,
