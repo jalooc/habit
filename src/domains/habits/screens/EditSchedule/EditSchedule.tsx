@@ -11,7 +11,7 @@ import {
   RECURRENCE_TYPES, WEEKDAYS,
 } from 'src/domains/recurrence/utils/recurrence'
 import type { RecurrenceType, Weekday } from 'src/domains/recurrence/utils/recurrence'
-import { isRecurrenceTypeImplemented } from 'src/domains/recurrence/utils/getOccurrence'
+import { isRecurrenceImplemented, isRecurrenceTypeImplemented } from 'src/domains/recurrence/utils/getOccurrence'
 import { StaticScreenProps, useNavigation } from '@react-navigation/native'
 import { objectFromEntries, objectKeys } from 'tsafe'
 import { isTruthy, pickBy } from 'remeda'
@@ -33,9 +33,10 @@ const EditSchedule = ({ route }: Props) => {
   const navigation = useNavigation()
 
   const initialConfig = useAtomValue(groupsAtom)[groupId].recurrence
+  const implementedInitialConfig = initialConfig && isRecurrenceImplemented(initialConfig) ? initialConfig : undefined
   const setGroups = useSetAtom(groupsAtom)
-  const [selectedType, setSelectedType] = useState<RecurrenceType | null>(initialConfig?.type ?? null)
-  const [value, setValue] = useState(initialConfig?.value ?? 2)
+  const [selectedType, setSelectedType] = useState(implementedInitialConfig?.type ?? null)
+  const [value, setValue] = useState(implementedInitialConfig?.value ?? 2)
   const initialWeekdays = initialConfig?.specificDays ?
     objectKeys(pickBy(initialConfig.specificDays, isTruthy)) :
     []
@@ -76,7 +77,7 @@ const EditSchedule = ({ route }: Props) => {
               type={type}
               isSelected={selectedType === type}
               disabled={!isRecurrenceTypeImplemented(type)}
-              onPress={() => void setSelectedType(type)}
+              onPress={isRecurrenceTypeImplemented(type) ? () => void setSelectedType(type) : undefined}
             >
               <NumberStepper
                 value={value}

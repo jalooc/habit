@@ -7,7 +7,7 @@ import type { withLastServedAt } from 'src/domains/habits/utils/lastServedAt'
 import nextTurnDueAt from 'src/domains/habits/utils/nextTurnDueAt'
 import notificationContent from '../notificationContent'
 
-import getOccurrence from 'src/domains/recurrence/utils/getOccurrence'
+import getOccurrence, { isRecurrenceImplemented } from 'src/domains/recurrence/utils/getOccurrence'
 
 const MAX_NOTIFICATIONS = 64 // iOS allows max 64 scheduled notifications per app
 
@@ -27,7 +27,8 @@ export default (
 ): ScheduledNotification[] => {
   const all = Object.entries(groups).flatMap(([groupId, group]) => {
     const content = notificationContent(groupId, group, allHabitsMap, latestTicks)
-    if (!group.recurrence || !content) return []
+    const { recurrence } = group
+    if (!recurrence || !isRecurrenceImplemented(recurrence) || !content) return []
 
     /*
       TODO: optimize by calculating occurrences taking into account how far they reach compared to each other, instead of calculating a batch of occurrences for each group and then ignoring the excess
@@ -35,7 +36,7 @@ export default (
     // Starting from the next *unserved* turn keeps an early tick from being nudged about:
     // the scheduler rebuilds on every action, so a turn served ahead of time drops out here.
     const firstOccurrence = nextTurnDueAt({
-      recurrence: group.recurrence,
+      recurrence,
       lastServedAt: group.lastServedAt,
       now: dayjs(),
       dayBoundaries,
@@ -48,10 +49,10 @@ export default (
       if (occurrences.length >= MAX_NOTIFICATIONS) break
 
       nextOccurrence = getOccurrence.next(
-        group.recurrence,
+        recurrence,
         nextOccurrence.add(1, 'millisecond'),
         dayBoundaries,
-        group.recurrence.type === 'every-x-days' ?
+        recurrence.type === 'every-x-days' ?
           nextOccurrence.valueOf() :
           group.lastServedAt,
       )

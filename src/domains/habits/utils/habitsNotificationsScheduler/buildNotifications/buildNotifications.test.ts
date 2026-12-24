@@ -164,6 +164,19 @@ describe('buildNotifications', () => {
     expect(buildNotifications(groups, { 'habit-0': { name: 'habit 0' }}, {}, dayBoundaries)).toEqual([])
   })
 
+  it('skips groups whose schedule type the engine has no driver for', () => {
+    const groups = {
+      'group-0': {
+        name: 'group 0',
+        habits: { 'habit-0': true as const },
+        recurrence: { type: 'every-x-hours', value: 4 },
+        lastServedAt: null,
+      },
+    } satisfies Groups
+
+    expect(buildNotifications(groups, { 'habit-0': { name: 'habit 0' }}, {}, dayBoundaries)).toEqual([])
+  })
+
   it('produces nothing for a group with no habits', () => {
     const groups = {
       'group-empty': { name: 'empty', habits: {}, recurrence: timesPerDay(1), lastServedAt: null },

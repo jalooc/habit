@@ -18,6 +18,8 @@ import { latestTicksAtom } from 'src/domains/habits/stores/ticks'
 import { GROUP_ID_PARAM } from 'src/domains/habits/utils/linking'
 import orderQueue from 'src/domains/habits/utils/orderQueue'
 import formatCadence from 'src/domains/habits/utils/formatCadence'
+import { isRecurrenceImplemented } from 'src/domains/recurrence/utils/getOccurrence'
+import type { Recurrence } from 'src/domains/recurrence/utils/recurrence'
 import QueuePlace from 'src/domains/habits/components/QueuePlace'
 import RotationRow from './RotationRow'
 import { useNativeStackNavigation } from 'src/domains/misc/utils/navigation'
@@ -47,7 +49,7 @@ const RotationsSection = ({ habitId, initiallyExpanded, rowPressReplacesScreenBe
       return {
         id,
         name: group.name,
-        cadenceLabel: group.recurrence ? formatCadence(group.recurrence) : null,
+        cadenceLabel: cadenceOf(group.recurrence),
         count: queue.length,
         standingIndex: queue.indexOf(habitId),
       }
@@ -60,7 +62,7 @@ const RotationsSection = ({ habitId, initiallyExpanded, rowPressReplacesScreenBe
       return {
         id,
         name: group.name,
-        cadenceLabel: group.recurrence ? formatCadence(group.recurrence) : null,
+        cadenceLabel: cadenceOf(group.recurrence),
         count: orderQueue(Object.keys(group.habits), habitsMap, latestTicks).length,
       }
     })
@@ -230,6 +232,9 @@ const RotationsSection = ({ habitId, initiallyExpanded, rowPressReplacesScreenBe
 export default RotationsSection
 
 const layoutTransition = LinearTransition.springify().damping(14).stiffness(110).mass(0.85)
+
+const cadenceOf = (recurrence: Recurrence | undefined) =>
+  recurrence && isRecurrenceImplemented(recurrence) ? formatCadence(recurrence) : null
 
 const getRouteGroupId = (params: Record<string, unknown> | undefined): unknown =>
   params?.[GROUP_ID_PARAM]

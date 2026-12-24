@@ -15,6 +15,7 @@ import { actionHabit } from 'src/domains/habits/utils/habitActions'
 import orderQueue from 'src/domains/habits/utils/orderQueue'
 import isGroupDue from 'src/domains/habits/utils/isGroupDue'
 import formatCadence from 'src/domains/habits/utils/formatCadence'
+import { isRecurrenceImplemented } from 'src/domains/recurrence/utils/getOccurrence'
 import formatNextTurn from 'src/domains/habits/utils/formatNextTurn'
 import Chip from 'src/domains/misc/components/Chip'
 import Button from 'src/domains/misc/components/Button'
@@ -73,7 +74,7 @@ const Group = ({ route }: Props) => {
   const upNext = orderedHabits.at(0)
   const queueHabits = orderedHabits.slice(1)
 
-  const cadenceLabel = recurrence ? formatCadence(recurrence) : null
+  const cadenceLabel = recurrence && isRecurrenceImplemented(recurrence) ? formatCadence(recurrence) : null
   const habitCount = orderedHabits.length
   const habitCountLabel = habitCount === 1 ? '1 habit in rotation' : `${habitCount} habits in rotation`
 

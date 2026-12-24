@@ -42,6 +42,11 @@ describe('formatNextTurn', () => {
     expect(formatNextTurn(timesPerDay(3), NEVER_SERVED, boundaries)).toBe('today · 7:00')
   })
 
+  it('announces no turn for a schedule type the engine has no driver for', () => {
+    vi.setSystemTime(new Date(`${MONDAY_DATE}T06:00:00`))
+    expect(formatNextTurn({ type: 'times-per-week', value: 2 }, NEVER_SERVED, dayBoundaries)).toBeUndefined()
+  })
+
   it('formats a next-day turn', () => {
     vi.setSystemTime(new Date(`${MONDAY_DATE}T15:00:00`))
     expect(formatNextTurn(timesPerDay(1), NEVER_SERVED, dayBoundaries)).toBe('tomorrow · 14:00')

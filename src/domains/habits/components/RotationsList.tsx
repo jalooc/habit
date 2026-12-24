@@ -13,6 +13,7 @@ import orderQueue from 'src/domains/habits/utils/orderQueue'
 import OrbitMini from 'src/domains/habits/components/OrbitMini'
 import isGroupDue from 'src/domains/habits/utils/isGroupDue'
 import formatCadence from 'src/domains/habits/utils/formatCadence'
+import { isRecurrenceImplemented } from 'src/domains/recurrence/utils/getOccurrence'
 
 type Props = {
   groupIds: string[],
@@ -67,7 +68,7 @@ const GroupCard = ({ id }: GroupCardProps) => {
   const upNextId = queue.at(0)
   const upNextName = upNextId ? habitsMap[upNextId].name : null
   const due = isGroupDue({ recurrence, lastServedAt, now: dayjs(), dayBoundaries })
-  const cadenceLabel = recurrence ? formatCadence(recurrence) : null
+  const cadenceLabel = recurrence && isRecurrenceImplemented(recurrence) ? formatCadence(recurrence) : null
   const habitCount = queue.length
 
   const metaLine = cadenceLabel ?

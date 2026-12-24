@@ -65,6 +65,12 @@ describe('diffPresented', () => {
     expect(diff([reminder], { morning: rotation(at('14:30')) })).toEqual({ dismiss: ['reminder'], reword: [] })
   })
 
+  it('dismisses a reminder of a rotation whose schedule type the engine has no driver for', () => {
+    const unscheduled = { ...rotation(null), recurrence: { type: 'times-per-week', value: 2 }} satisfies Groups[string]
+
+    expect(diff([reminder], { morning: unscheduled })).toEqual({ dismiss: ['reminder'], reword: [] })
+  })
+
   it('dismisses a reminder of a deleted rotation', () => {
     expect(diff([reminder], {})).toEqual({ dismiss: ['reminder'], reword: [] })
   })

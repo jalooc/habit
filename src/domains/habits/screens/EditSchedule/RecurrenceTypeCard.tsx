@@ -7,7 +7,7 @@ import { RECURRENCE_TYPE_LABELS, RECURRENCE_TYPE_DESCRIPTIONS } from 'src/domain
 type Props = {
   type: RecurrenceType,
   isSelected: boolean,
-  onPress: () => unknown,
+  onPress?: () => unknown,
   disabled?: boolean,
   children?: React.ReactNode,
 }

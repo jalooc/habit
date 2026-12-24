@@ -47,6 +47,10 @@ describe('times-per-day', () => {
   })
 })
 
+it('offers no turn of a rotation whose schedule type the engine has no driver for', () => {
+  expect(turnsAt('2026-11-23 13:00', rotation({ recurrence: { type: 'every-x-hours', value: 4 }}))).toEqual([])
+})
+
 describe('every-x-days', () => {
   it('offers a turn that opened days ago, whole', () => {
     const groups = rotation({

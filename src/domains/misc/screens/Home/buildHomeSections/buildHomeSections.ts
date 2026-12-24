@@ -1,7 +1,7 @@
 import orderQueue from 'src/domains/habits/utils/orderQueue'
 import isGroupDue from 'src/domains/habits/utils/isGroupDue'
 import nextTurnDueAt from 'src/domains/habits/utils/nextTurnDueAt'
-import getOccurrence from 'src/domains/recurrence/utils/getOccurrence'
+import getOccurrence, { isRecurrenceImplemented } from 'src/domains/recurrence/utils/getOccurrence'
 
 import isWithinTodayWindow from './isWithinTodayWindow'
 import { Dayjs } from 'dayjs'
@@ -59,7 +59,7 @@ const buildHomeSections = (params: {
     const queue = orderQueue(Object.keys(group.habits), habits, latestTicks)
     const { recurrence, lastServedAt } = group
 
-    if (queue.length === 0 || !recurrence) {
+    if (queue.length === 0 || !recurrence || !isRecurrenceImplemented(recurrence)) {
       otherGroupIds.push(groupId)
       continue
     }

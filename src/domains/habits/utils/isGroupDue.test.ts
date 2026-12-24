@@ -33,6 +33,10 @@ describe('isGroupDue', () => {
     expect(isDue({ recurrence: undefined, now: `${MONDAY_DATE} 15:00` })).toBe(false)
   })
 
+  it('returns false for a schedule type the engine has no driver for', () => {
+    expect(isDue({ recurrence: { type: 'every-x-hours', value: 4 }, now: `${MONDAY_DATE} 15:00` })).toBe(false)
+  })
+
   it('returns true when nothing has ever been completed and a past occurrence exists', () => {
     expect(isDue({ recurrence: timesPerDay(1), now: `${MONDAY_DATE} 15:00` })).toBe(true)
   })

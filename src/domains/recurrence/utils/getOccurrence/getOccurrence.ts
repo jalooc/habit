@@ -35,11 +35,6 @@ const MAX_SEARCH_HORIZON_IN_DAYS = 30
 
 const atWallClock = (day: Dayjs, time: Time) => day.startOf('day').hour(time.hour).minute(time.minute)
 
-// Keep in sync with the drivers below — every type missing here throws when asked for an occurrence.
-const IMPLEMENTED_RECURRENCE_TYPES = new Set<RecurrenceType>(['times-per-day', 'every-x-days'])
-
-export const isRecurrenceTypeImplemented = (type: RecurrenceType) => IMPLEMENTED_RECURRENCE_TYPES.has(type)
-
 export const getPreviousActiveHoursEnd = (referenceDate: Dayjs, dayBoundaries: DayBoundaries) => {
   const sameDayEnd = atWallClock(referenceDate, dayBoundaries.end)
 
@@ -276,8 +271,30 @@ const everyXDaysDriver = (
   }
 }
 
-const drivers = (
+const drivers = {
+  'times-per-day': timesPerDayDriver,
+  'every-x-days': everyXDaysDriver,
+} satisfies Partial<Record<RecurrenceType, (
   recurrence: Recurrence,
+  referenceDate: Dayjs,
+  dayBoundaries: DayBoundaries,
+  lastServedAt: number | null,
+) => ReturnType<typeof timesPerDayDriver>>>
+
+export type ImplementedRecurrenceType = keyof typeof drivers
+
+export type ImplementedRecurrence = Recurrence & { type: ImplementedRecurrenceType }
+
+type TimesPerDayRecurrence = ImplementedRecurrence & { type: 'times-per-day' }
+
+export const isRecurrenceTypeImplemented = (type: RecurrenceType): type is ImplementedRecurrenceType =>
+  Object.hasOwn(drivers, type)
+
+export const isRecurrenceImplemented = (recurrence: Recurrence): recurrence is ImplementedRecurrence =>
+  isRecurrenceTypeImplemented(recurrence.type)
+
+const driverFor = (
+  recurrence: ImplementedRecurrence,
   referenceDate: Dayjs,
   dayBoundaries: DayBoundaries,
   lastServedAt: number | null | undefined,
@@ -288,86 +305,28 @@ const drivers = (
     throw new TypeError(`lastServedAt is required for ${recurrence.type}.`)
   }
 
-  return ({
-    'times-per-day': () => timesPerDayDriver(recurrence, referenceDate, dayBoundaries),
-    'every-x-hours': () => {
-      throw new Error('every-x-hours is not implemented.')
-    },
-    'every-x-days': () => everyXDaysDriver(recurrence, referenceDate, dayBoundaries, lastServedAt ?? null),
-    'times-per-week': () => {
-      throw new Error('times-per-week is not implemented.')
-    },
-    'times-per-month': () => {
-      throw new Error('times-per-month is not implemented.')
-    },
-  }[recurrence.type])()
+  return drivers[recurrence.type](recurrence, referenceDate, dayBoundaries, lastServedAt ?? null)
 }
 
-type TimesPerDayRecurrence = Recurrence & { type: 'times-per-day' }
-
-const isTimesPerDay = (recurrence: Recurrence): recurrence is TimesPerDayRecurrence =>
-  recurrence.type === 'times-per-day'
-
-const lastServedAtForDriver = (recurrence: Recurrence, lastServedAt?: number | null) =>
-  isTimesPerDay(recurrence) ? undefined : lastServedAt
-
-type OccurrenceNext = {
-  (recurrence: TimesPerDayRecurrence, referenceDate: Dayjs, dayBoundaries: DayBoundaries): Dayjs | undefined,
+type Reading<Result> = {
+  (recurrence: TimesPerDayRecurrence, referenceDate: Dayjs, dayBoundaries: DayBoundaries): Result,
   (
-    recurrence: Recurrence,
+    recurrence: ImplementedRecurrence,
     referenceDate: Dayjs,
     dayBoundaries: DayBoundaries,
     lastServedAt: number | null,
-  ): Dayjs | undefined,
+  ): Result,
 }
 
-type OccurrencePrevious = {
-  (recurrence: TimesPerDayRecurrence, referenceDate: Dayjs, dayBoundaries: DayBoundaries): Dayjs | undefined,
-  (
-    recurrence: Recurrence,
-    referenceDate: Dayjs,
-    dayBoundaries: DayBoundaries,
-    lastServedAt: number | null,
-  ): Dayjs | undefined,
-}
-
-type OccurrenceCurrentSlot = {
-  (
-    recurrence: TimesPerDayRecurrence,
-    referenceDate: Dayjs,
-    dayBoundaries: DayBoundaries,
-  ): OccurrenceSlot | undefined,
-  (
-    recurrence: Recurrence,
-    referenceDate: Dayjs,
-    dayBoundaries: DayBoundaries,
-    lastServedAt: number | null,
-  ): OccurrenceSlot | undefined,
-}
-
-const next: OccurrenceNext = (
-  recurrence: Recurrence,
+const reading = <Result>(read: (driver: ReturnType<typeof driverFor>) => Result): Reading<Result> => (
+  recurrence: ImplementedRecurrence,
   referenceDate: Dayjs,
   dayBoundaries: DayBoundaries,
   lastServedAt?: number | null,
-) => drivers(recurrence, referenceDate, dayBoundaries, lastServedAtForDriver(recurrence, lastServedAt)).next()
-
-const previous: OccurrencePrevious = (
-  recurrence: Recurrence,
-  referenceDate: Dayjs,
-  dayBoundaries: DayBoundaries,
-  lastServedAt?: number | null,
-) => drivers(recurrence, referenceDate, dayBoundaries, lastServedAtForDriver(recurrence, lastServedAt)).previous()
-
-const currentSlot: OccurrenceCurrentSlot = (
-  recurrence: Recurrence,
-  referenceDate: Dayjs,
-  dayBoundaries: DayBoundaries,
-  lastServedAt?: number | null,
-) => drivers(recurrence, referenceDate, dayBoundaries, lastServedAtForDriver(recurrence, lastServedAt)).currentSlot()
+) => read(driverFor(recurrence, referenceDate, dayBoundaries, lastServedAt))
 
 export default {
-  next,
-  previous,
-  currentSlot,
+  next: reading(driver => driver.next()),
+  previous: reading(driver => driver.previous()),
+  currentSlot: reading(driver => driver.currentSlot()),
 }

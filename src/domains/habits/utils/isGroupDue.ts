@@ -1,5 +1,5 @@
 import { Recurrence } from 'src/domains/recurrence/utils/recurrence'
-import getOccurrence from 'src/domains/recurrence/utils/getOccurrence'
+import getOccurrence, { isRecurrenceImplemented } from 'src/domains/recurrence/utils/getOccurrence'
 import hasCompletedSinceTurnOpened from 'src/domains/habits/utils/hasCompletedSinceTurnOpened'
 import getCurrentTurn from 'src/domains/habits/utils/getCurrentTurn'
 import { Dayjs } from 'dayjs'
@@ -12,7 +12,7 @@ type Params = {
 }
 
 const isGroupDue = ({ recurrence, lastServedAt, now, dayBoundaries }: Params): boolean => {
-  if (!recurrence) return false
+  if (!recurrence || !isRecurrenceImplemented(recurrence)) return false
 
   if (recurrence.type === 'every-x-days') {
     const turn = getCurrentTurn({ recurrence, lastServedAt, now, dayBoundaries })

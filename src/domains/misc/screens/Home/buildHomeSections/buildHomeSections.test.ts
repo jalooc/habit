@@ -51,6 +51,14 @@ describe('buildHomeSections', () => {
     expect(result.upNext).toHaveLength(0)
   })
 
+  it('places a group whose schedule type the engine has no driver for into other', () => {
+    const groups = makeGroups([['g1', { habits: { h1: true }, recurrence: { type: 'every-x-hours', value: 4 }}]])
+    const result = build(groups, makeStores([['h1', {}]]), `${MONDAY_DATE} 17:00`)
+    expect(result.otherGroupIds).toContain('g1')
+    expect(result.carried).toHaveLength(0)
+    expect(result.upNext).toHaveLength(0)
+  })
+
   it('places a group none of whose habits loaded into other', () => {
     const groups = makeGroups([['g1', { habits: { unloaded: true }, recurrence: timesPerDay(1) }]])
     const result = build(groups, makeStores([]), `${MONDAY_DATE} 17:00`)

@@ -1,7 +1,7 @@
 import dayjs from 'dayjs'
 
 import { Recurrence } from 'src/domains/recurrence/utils/recurrence'
-import getOccurrence from 'src/domains/recurrence/utils/getOccurrence'
+import getOccurrence, { isRecurrenceImplemented } from 'src/domains/recurrence/utils/getOccurrence'
 import nextTurnDueAt from 'src/domains/habits/utils/nextTurnDueAt'
 
 const formatNextTurn = (
@@ -9,6 +9,8 @@ const formatNextTurn = (
   lastServedAt: number | null,
   dayBoundaries: Parameters<typeof getOccurrence['next']>[2],
 ): string | undefined => {
+  if (!isRecurrenceImplemented(recurrence)) return undefined
+
   const now = dayjs()
   const next = nextTurnDueAt({ recurrence, lastServedAt, now, dayBoundaries })
   if (!next) return undefined

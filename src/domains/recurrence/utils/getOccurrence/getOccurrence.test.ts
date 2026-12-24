@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, expectTypeOf, it } from 'vitest'
 import dayjs, { Dayjs } from 'dayjs'
 import { objectFromEntries } from 'tsafe'
-import { RECURRENCE_TYPES, Weekday, WEEKDAYS } from 'src/domains/recurrence/utils/recurrence'
+import { Recurrence, RECURRENCE_TYPES, Weekday, WEEKDAYS } from 'src/domains/recurrence/utils/recurrence'
 
 import getOccurrence, { getPreviousActiveHoursEnd, isRecurrenceTypeImplemented } from './getOccurrence'
 
@@ -47,22 +47,16 @@ const { next, previous } = (() => {
 })()
 
 describe('isRecurrenceTypeImplemented', () => {
-  it.each(RECURRENCE_TYPES)('agrees with what the engine does for %s', type => {
-    const askForOccurrence = () => {
-      const referenceDate = dayjs(`${MONDAY_DATE} 06:00`)
+  it('holds for exactly the types the engine has a driver for', () => {
+    expect(RECURRENCE_TYPES.filter(isRecurrenceTypeImplemented)).toEqual(['times-per-day', 'every-x-days'])
+  })
 
-      if (type === 'times-per-day') {
-        getOccurrence.next({ type: 'times-per-day', value: 1 }, referenceDate, dayBoundaries)
-      } else {
-        getOccurrence.next({ type, value: 1 }, referenceDate, dayBoundaries, null)
-      }
-    }
+  it.each(RECURRENCE_TYPES.filter(isRecurrenceTypeImplemented))('lets the engine answer for %s', type => {
+    expect(getOccurrence.next({ type, value: 1 }, dayjs(`${MONDAY_DATE} 06:00`), dayBoundaries, null)).toBeDefined()
+  })
 
-    if (isRecurrenceTypeImplemented(type)) {
-      expect(askForOccurrence).not.toThrow()
-    } else {
-      expect(askForOccurrence).toThrow('not implemented')
-    }
+  it('accepts only a recurrence narrowed to an implemented type', () => {
+    expectTypeOf<Recurrence>().not.toExtend<Parameters<typeof getOccurrence['next']>[0]>()
   })
 })
 

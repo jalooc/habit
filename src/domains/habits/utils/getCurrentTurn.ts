@@ -1,9 +1,11 @@
 import { Dayjs } from 'dayjs'
-import { Recurrence } from 'src/domains/recurrence/utils/recurrence'
-import getOccurrence, { getPreviousActiveHoursEnd } from 'src/domains/recurrence/utils/getOccurrence'
+import getOccurrence, {
+  getPreviousActiveHoursEnd,
+  ImplementedRecurrence,
+} from 'src/domains/recurrence/utils/getOccurrence'
 
 type Params = {
-  recurrence: Recurrence,
+  recurrence: ImplementedRecurrence,
   lastServedAt: number | null,
   now: Dayjs,
   dayBoundaries: Parameters<typeof getOccurrence['next']>[2],
