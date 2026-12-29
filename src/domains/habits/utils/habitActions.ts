@@ -1,18 +1,51 @@
-import { atom, getDefaultStore } from 'jotai'
+import { atom, getDefaultStore, type Getter } from 'jotai'
+import dayjs from 'dayjs'
+import { uniqueBy } from 'remeda'
 import { match, P } from 'ts-pattern'
 import groupsAtom, { withHabitLinked, withHabitUnlinked } from 'src/domains/habits/stores/groups'
 import habitsAtom from 'src/domains/habits/stores/habits'
 import lastActionAtom, { type LastAction } from 'src/domains/habits/stores/lastAction'
-import ticksAtom, { type TicksStore } from 'src/domains/habits/stores/ticks'
+import ticksAtom, { latestTicksAtom, type TicksStore } from 'src/domains/habits/stores/ticks'
+import { groupsWithLastServedAtAtom } from 'src/domains/habits/utils/lastServedAt'
+import orderQueue from 'src/domains/habits/utils/orderQueue'
 import { getTick, withCompletionAdded, withTickAdded, withTickRemoved } from 'src/domains/habits/utils/ticks'
+import { eligibleTurns } from 'src/domains/habits/utils/turns'
+import dayBoundariesAtom from 'src/domains/misc/stores/dayBoundaries'
 
 const store = getDefaultStore()
+
+// Only where the habit is up next, or one done often elsewhere would use up a slower rotation's turns and starve the
+// rest of its habits. Never-ticked habits tie for up next.
+const otherRotationsToServe = (get: Getter, habitId: string, groupId: string, now: number) => {
+  const groups = get(groupsWithLastServedAtAtom)
+  const latestTicks = get(latestTicksAtom)
+  const latestTickAt = (id: string) => latestTicks[id]?.timestamp
+
+  const turns = eligibleTurns({ habitId, groups, now: dayjs(now), dayBoundaries: get(dayBoundariesAtom) })
+    .filter(turn => turn.groupId !== groupId)
+    .filter(turn => {
+      const [upNext] = orderQueue(Object.keys(groups[turn.groupId].habits), get(habitsAtom), latestTicks)
+      return latestTickAt(habitId) === latestTickAt(upNext)
+    })
+
+  return uniqueBy(turns, turn => turn.groupId)
+}
 
 const actionHabitAtom = atom(null, (get, set, habitId: string, type: 'completed' | 'skipped', groupId: string) => {
   const now = Date.now()
 
-  set(lastActionAtom, { habitId, habitName: get(habitsAtom)[habitId].name, groupId, type, at: now })
-  set(ticksAtom, ticks => withTickAdded(ticks, habitId, now, { type, turns: { [groupId]: true }}))
+  const others = type === 'completed' ? otherRotationsToServe(get, habitId, groupId, now) : []
+  const turns = Object.fromEntries([groupId, ...others.map(other => other.groupId)].map(id => [id, true as const]))
+
+  set(lastActionAtom, {
+    habitId,
+    habitName: get(habitsAtom)[habitId].name,
+    groupId,
+    otherRotationsServed: others.map(other => other.groupName),
+    type,
+    at: now,
+  })
+  set(ticksAtom, ticks => withTickAdded(ticks, habitId, now, { type, turns }))
 })
 
 // The caller picks the turns: it's the one that knows which were unserved at `completedAt`.

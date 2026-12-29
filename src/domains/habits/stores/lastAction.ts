@@ -9,6 +9,7 @@ type TickAction = {
   habitId: string,
   habitName: string,
   groupId: string,
+  otherRotationsServed: string[],
   at: number,
 }
 

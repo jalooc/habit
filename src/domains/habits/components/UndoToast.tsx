@@ -10,6 +10,7 @@ import { StyleSheet } from 'react-native-unistyles'
 import { match } from 'ts-pattern'
 import lastActionAtom, { type LastAction } from 'src/domains/habits/stores/lastAction'
 import { formatShortDateTime } from 'src/domains/habits/utils/dateTimeFormatters'
+import formatTurnsOf from 'src/domains/habits/utils/formatTurnsOf'
 import { undoLastAction, dismissLastAction } from 'src/domains/habits/utils/habitActions'
 
 const DISMISS_DELAY_MS = 5500
@@ -93,7 +94,7 @@ const Toast = ({ action }: ToastProps) => {
         <Animated.View style={[styles.toast, swipeStyle]}>
           <Text
             style={styles.label}
-            numberOfLines={1}
+            numberOfLines={hasServedOtherRotations(action) ? 2 : 1}
             accessibilityActions={[{ name: 'escape' }, { name: 'dismiss', label: 'Dismiss' }]}
             onAccessibilityAction={dismissLastAction}
           >
@@ -108,10 +109,15 @@ const Toast = ({ action }: ToastProps) => {
   )
 }
 
+const hasServedOtherRotations = (action: LastAction) =>
+  action.type === 'completed' && action.otherRotationsServed.length > 0
+
 const formatLabel = (action: LastAction) => match(action)
   .with({ type: 'linked' }, ({ habitName }) => `Added · ${habitName}`)
   .with({ type: 'deleted' }, ({ habitName }) => `Deleted · ${habitName}`)
-  .with({ type: 'completed' }, ({ habitName }) => `Logged · ${habitName}`)
+  .with({ type: 'completed' }, ({ habitName, otherRotationsServed }) => otherRotationsServed.length > 0 ?
+    `${habitName} done · also took ${formatTurnsOf(otherRotationsServed)}` :
+    `Logged · ${habitName}`)
   .with({ type: 'skipped' }, ({ habitName }) => `Skipped · ${habitName}`)
   .with({ type: 'backfilled' }, ({ added }) => {
     const when = formatShortDateTime(added.timestamp)
