@@ -18,6 +18,10 @@ npm test -- -t "test name"                  # run tests matching a name pattern
 
 This is an Expo dev-client project: `npm start` alone is not enough — `npm run ios` / `npm run android` must be run at least once to produce the native build. Path alias: imports use `src/...` (resolved via `tsconfig.json` `baseUrl: "./"`).
 
+## Versioning
+
+Bump the version in the commit that earns it: minor for a new feature, patch for an improvement or fix you'd notice in the app, none for internal work. A run of commits fixing the same thing gets one bump. Use `npm version <version> --no-git-tag-version`, which updates `package.json` and `package-lock.json` together; `app.config.ts` reads it from there.
+
 ## Architecture
 
 ### Tech Stack
