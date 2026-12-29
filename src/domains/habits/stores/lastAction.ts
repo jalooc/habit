@@ -14,13 +14,15 @@ type TickAction = {
 
 type LoggedCompletion = { timestamp: number, tick: TicksStore[string][string] }
 
+type AddedCompletion = LoggedCompletion & { replaced: LoggedCompletion['tick'] | undefined }
+
 type CompletionEditAction = {
   habitId: string,
   habitName: string,
   at: number,
 } & (
-  { type: 'backfilled', added: LoggedCompletion } |
-  { type: 'changed', added: LoggedCompletion, removed: LoggedCompletion } |
+  { type: 'backfilled', added: AddedCompletion } |
+  { type: 'changed', added: AddedCompletion, removed: LoggedCompletion } |
   { type: 'removed', removed: LoggedCompletion }
 )
 

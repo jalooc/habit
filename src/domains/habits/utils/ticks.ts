@@ -27,6 +27,18 @@ export const getLatestCompletion = (habitTicks: HabitTicks | undefined) =>
 export const withTickAdded = (ticks: TicksStore, habitId: string, timestamp: number, tick: HabitTicks[string]) =>
   ({ ...ticks, [habitId]: { ...ticks[habitId], [String(timestamp)]: tick }})
 
+// A habit has one entry per moment, so a completion landing on another one's takes on its turns.
+export const withCompletionAdded = (
+  ticks: TicksStore,
+  habitId: string,
+  timestamp: number,
+  completion: HabitTicks[string],
+) => {
+  const existing = getTick(ticks, habitId, timestamp)
+  const turns = existing?.type === 'completed' ? { ...existing.turns, ...completion.turns } : completion.turns
+  return withTickAdded(ticks, habitId, timestamp, { ...completion, turns })
+}
+
 export const withTickRemoved = (ticks: TicksStore, habitId: string, timestamp: number) => {
   if (!Object.hasOwn(ticks, habitId)) return ticks
 

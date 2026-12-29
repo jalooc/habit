@@ -2,9 +2,9 @@ import { atom, getDefaultStore } from 'jotai'
 import { match, P } from 'ts-pattern'
 import groupsAtom, { withHabitLinked, withHabitUnlinked } from 'src/domains/habits/stores/groups'
 import habitsAtom from 'src/domains/habits/stores/habits'
-import lastActionAtom from 'src/domains/habits/stores/lastAction'
-import ticksAtom from 'src/domains/habits/stores/ticks'
-import { getTick, withTickAdded, withTickRemoved } from 'src/domains/habits/utils/ticks'
+import lastActionAtom, { type LastAction } from 'src/domains/habits/stores/lastAction'
+import ticksAtom, { type TicksStore } from 'src/domains/habits/stores/ticks'
+import { getTick, withCompletionAdded, withTickAdded, withTickRemoved } from 'src/domains/habits/utils/ticks'
 
 const store = getDefaultStore()
 
@@ -23,10 +23,10 @@ const addPastCompletionAtom = atom(null, (get, set, habitId: string, completedAt
     type: 'backfilled',
     habitId,
     habitName: get(habitsAtom)[habitId].name,
-    added: { timestamp: completedAt, tick },
+    added: { timestamp: completedAt, tick, replaced: getTick(get(ticksAtom), habitId, completedAt) },
     at: Date.now(),
   })
-  set(ticksAtom, ticks => withTickAdded(ticks, habitId, completedAt, tick))
+  set(ticksAtom, ticks => withCompletionAdded(ticks, habitId, completedAt, tick))
 })
 
 // Keeps its turns: a change corrects when it was done, not what it counted for.
@@ -37,15 +37,17 @@ const changeCompletionAtom = atom(null, (get, set, habitId: string, completedAt:
     return
   }
 
+  const otherTicks = withTickRemoved(get(ticksAtom), habitId, completedAt)
+
   set(lastActionAtom, {
     type: 'changed',
     habitId,
     habitName: get(habitsAtom)[habitId].name,
-    added: { timestamp: movedTo, tick },
+    added: { timestamp: movedTo, tick, replaced: getTick(otherTicks, habitId, movedTo) },
     removed: { timestamp: completedAt, tick },
     at: Date.now(),
   })
-  set(ticksAtom, ticks => withTickAdded(withTickRemoved(ticks, habitId, completedAt), habitId, movedTo, tick))
+  set(ticksAtom, withCompletionAdded(otherTicks, habitId, movedTo, tick))
 })
 
 const removeCompletionAtom = atom(null, (get, set, habitId: string, completedAt: number) => {
@@ -87,6 +89,11 @@ const deleteHabitAtom = atom(null, (get, set, habitId: string) => {
   set(habitsAtom, ({ [habitId]: _deleted, ...habits }) => habits)
 })
 
+type AddedCompletion = Extract<LastAction, { type: 'backfilled' }>['added']
+
+const withAddedUndone = (ticks: TicksStore, habitId: string, { timestamp, replaced }: AddedCompletion) =>
+  replaced ? withTickAdded(ticks, habitId, timestamp, replaced) : withTickRemoved(ticks, habitId, timestamp)
+
 const undoLastActionAtom = atom(null, (get, set) => {
   const action = get(lastActionAtom)
   if (!action) {
@@ -107,9 +114,9 @@ const undoLastActionAtom = atom(null, (get, set) => {
     .with({ type: P.union('completed', 'skipped') }, ({ habitId, at }) =>
       void set(ticksAtom, ticks => withTickRemoved(ticks, habitId, at)))
     .with({ type: 'backfilled' }, ({ habitId, added }) =>
-      void set(ticksAtom, ticks => withTickRemoved(ticks, habitId, added.timestamp)))
+      void set(ticksAtom, ticks => withAddedUndone(ticks, habitId, added)))
     .with({ type: 'changed' }, ({ habitId, added, removed }) => void set(ticksAtom, ticks => withTickAdded(
-      withTickRemoved(ticks, habitId, added.timestamp),
+      withAddedUndone(ticks, habitId, added),
       habitId,
       removed.timestamp,
       removed.tick,

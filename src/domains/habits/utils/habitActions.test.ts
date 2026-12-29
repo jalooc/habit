@@ -302,6 +302,49 @@ describe('past completions', () => {
     expect(lastServedAt(FAST_ROTATION)).toBe(PAST)
   })
 
+  it('adds to a completion already at that time, and the undo leaves the earlier one as it was', () => {
+    addPastCompletion(SHARED_HABIT, PAST, [FAST_ROTATION])
+    addPastCompletion(SHARED_HABIT, PAST, [SLOW_ROTATION])
+
+    expect(sharedTicks()[PAST]).toEqual({
+      type: 'completed',
+      turns: { [FAST_ROTATION]: true, [SLOW_ROTATION]: true },
+    })
+    expect(lastServedAt(FAST_ROTATION)).toBe(PAST)
+    expect(lastServedAt(SLOW_ROTATION)).toBe(PAST)
+
+    undoLastAction()
+
+    expect(sharedTicks()).toEqual({ ...sharedHabitTicks, [PAST]: { type: 'completed', turns: { [FAST_ROTATION]: true }}})
+  })
+
+  it('joins a completion moved onto another one\'s time, and the undo parts them again', () => {
+    addPastCompletion(SHARED_HABIT, PAST, [SLOW_ROTATION])
+    const ticksBefore = sharedTicks()
+    changeCompletion(SHARED_HABIT, PAST, SERVED_YESTERDAY)
+
+    expect(sharedTicks()).toEqual({
+      [SERVED_YESTERDAY]: { type: 'completed', turns: { [FAST_ROTATION]: true, [SLOW_ROTATION]: true }},
+    })
+
+    undoLastAction()
+
+    expect(sharedTicks()).toEqual(ticksBefore)
+  })
+
+  it('does not count a skip at the same time as a turn taken, and the undo restores the skip', () => {
+    vi.spyOn(Date, 'now').mockReturnValueOnce(PAST)
+    actionHabit(SHARED_HABIT, 'skipped', FAST_ROTATION)
+    const ticksBefore = sharedTicks()
+    addPastCompletion(SHARED_HABIT, PAST, [SLOW_ROTATION])
+
+    expect(sharedTicks()[PAST]).toEqual({ type: 'completed', turns: { [SLOW_ROTATION]: true }})
+
+    undoLastAction()
+
+    expect(sharedTicks()).toEqual(ticksBefore)
+  })
+
   it('changes nothing for a completion no longer on the log', () => {
     vi.spyOn(console, 'error').mockImplementationOnce(() => undefined)
     removeCompletion(SHARED_HABIT, PAST)
