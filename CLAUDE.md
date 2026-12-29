@@ -87,6 +87,15 @@ Testing stores: `vi.mock('react-native-mmkv')` swaps in the in-memory `__mocks__
 - **The engine works in instants, not minute counts.** `next`/`previous`/`currentSlot` compare `Dayjs` against slot edges directly; there is no `diff` to truncate and no closed-form slot index. Slot edges are counted in half-slots of whole milliseconds from the span's *opening* (`edgeAt` in `timesPerDay.ts`), never derived from the preceding edge, so a slot length that isn't a whole millisecond truncates once instead of accumulating — that is what keeps one slot's `closesAt` identical to the next one's `opensAt`, and keeps occurrences off `13:59:59.999`. Anything stepping past an occurrence should step a millisecond, not a minute: `next` is inclusive, and a minute-sized step assumes slots are minutes long.
 - **The test suite pins `TZ=Europe/Warsaw`** (`vitest.config.ts`). Every date fixture is written in local time, so the suite only means anything in a fixed zone, and the DST cases need one that actually transitions — which rules out UTC.
 
+### Oracles
+
+`*.oracle.test.ts` files check code against an independent model over generated inputs (`@tanstack/oracles`), as part of `npm test`. Each file states its own rules, limits and known gaps.
+
+- **When one fails, suspect the code first**, and keep the failing example as a constructed history. Never make it pass by weakening the oracle.
+- **The rules are the maintainer's.** Ask before adding or changing one, then update the oracle before the code.
+- **A bug in covered code goes into the oracle first**, as a history that fails on the unchanged code.
+- **After changing an oracle or the code it covers**, run `npx oracle-gaps --package . --seed 1` and look into gaps the file doesn't list.
+
 ### Reactive notifications scheduler
 
 `src/domains/habits/utils/habitsNotificationsScheduler/` exports `startNotificationsScheduler`, which `App` calls once `setupNotifications` has settled (the Android channels must exist first). A failed setup still starts it, as it did when the scheduler started at import. The module has no import-time side effects.
