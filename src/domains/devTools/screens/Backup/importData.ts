@@ -19,7 +19,8 @@ const backupSchema = z.object({
   exportedAt: z.iso.datetime(),
   habits: z.unknown(),
   groups: z.unknown(),
-  ticks: z.unknown(),
+  // Only for data from before the tick log: older backups have no `ticks`.
+  ticks: z.unknown().optional(),
   dayBoundaries: dayBoundariesSchema,
 })
 
